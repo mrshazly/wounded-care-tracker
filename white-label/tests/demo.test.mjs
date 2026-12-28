@@ -104,6 +104,54 @@ assert.equal((await db.collection('patients').get()).size, 8, 'reset patients');
 const afterReset = await db.collection('patients').doc('26002').collection('tasks').get();
 assert.ok(!afterReset.docs.some(d => d.data().title === 'Demo task'), 'reset drops added task');
 
+// --- performance paths: proton counts on patient doc, weekly collectionGroup ---
+{
+  const p26001 = (await db.collection('patients').doc('26001').get()).data();
+  assert.equal(p26001.protonLinkCount, 1, 'seed protonLinkCount 26001');
+  assert.equal(p26001.hasProtonLink, true, 'seed hasProtonLink 26001');
+  const p26002 = (await db.collection('patients').doc('26002').get()).data();
+  assert.equal(p26002.protonLinkCount, 0, 'seed protonLinkCount 26002');
+  assert.equal(p26002.hasProtonLink, false, 'seed hasProtonLink 26002');
+
+  // increment via batch (add-link path) and direct update (remove/heal path)
+  const b = db.batch();
+  b.set(db.collection('patients').doc('26002').collection('protonLinks').doc('link-x'),
+        { label: 'Files', url: 'https://example.com/x', createdAt: firebase.firestore.FieldValue.serverTimestamp(), createdBy: 'demo-admin' });
+  b.update(db.collection('patients').doc('26002'),
+           { protonLinkCount: firebase.firestore.FieldValue.increment(1), hasProtonLink: true });
+  await b.commit();
+  assert.equal((await db.collection('patients').doc('26002').get()).data().protonLinkCount, 1, 'increment count');
+  await db.collection('patients').doc('26002').update({ protonLinkCount: 0, hasProtonLink: false });
+  await db.collection('patients').doc('26002').collection('protonLinks').doc('link-x').delete();
+
+  // weekly summary queries: only this week's completed tasks / costs, via collectionGroup
+  const now = new Date(); const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+  const end = new Date(start); end.setDate(end.getDate() + 7);
+  const key = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const byCompleted = await db.collectionGroup('tasks')
+    .where('status', '==', 'Completed').where('completedAt', '>=', key(start)).where('completedAt', '<', key(end)).get();
+  const byUpdated = await db.collectionGroup('tasks')
+    .where('status', '==', 'Completed').where('updatedAt', '>=', start).where('updatedAt', '<', end).get();
+  const weekCosts = await db.collectionGroup('costs')
+    .where('date', '>=', key(start)).where('date', '<', key(end)).get();
+  for (const snap of [byCompleted, byUpdated, weekCosts]) {
+    for (const d of snap.docs) {
+      assert.ok(d.ref.parent.parent.id.startsWith('2600'), 'collectionGroup ref parent patient id');
+    }
+  }
+  // seed completed task (updatedAt yesterday, no completedAt) is found by the
+  // updatedAt query iff yesterday is in this week; never by completedAt query.
+  assert.ok(!byCompleted.docs.some(d => d.id === 'task-8'), 'no completedAt -> not in completedAt query');
+  const yesterday = new Date(now); yesterday.setDate(yesterday.getDate() - 1);
+  assert.equal(byUpdated.docs.some(d => d.id === 'task-8'), yesterday >= start && yesterday < end,
+               'updatedAt fallback query matches week membership');
+  // old full-scan code must be gone from both apps' shared logic
+  assert.ok(!html.includes("pat._protonLinkCount=links.size"), 'no per-patient proton count scan');
+  assert.ok(html.includes("db.collectionGroup('tasks')") && html.includes("db.collectionGroup('costs')"),
+            'weekly uses collectionGroup');
+}
+
 await auth.signOut();
 assert.equal(auth.currentUser, null);
 console.log('ALL DEMO TESTS PASSED');

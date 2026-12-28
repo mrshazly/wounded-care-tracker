@@ -61,6 +61,8 @@
         hasPassport: p.passport, passportUploadedToDrive: p.uploaded,
         companions: p.companions, companionCount: p.companions.length,
         googleLocationUrl: '', archived: false,
+        protonLinkCount: (p.code === '26001' || p.code === '26005') ? 1 : 0,
+        hasProtonLink: p.code === '26001' || p.code === '26005',
         createdAt: ts(-30 + i * 3), updatedAt: ts(-1 - (i % 5)), createdBy: admin, updatedBy: admin
       });
     });
@@ -153,12 +155,29 @@
 
   // ---- storage ----
   var memoryFallback = null;
+  function migrateProtonCounts(db) {
+    var changed = false;
+    Object.keys(db.docs).forEach(function (p) {
+      var parts = p.split('/');
+      if (parts.length !== 2 || parts[0] !== 'patients') return;
+      var count = Object.keys(db.docs).filter(function (q) {
+        return q.indexOf(p + '/protonLinks/') === 0 && q.split('/').length === 4;
+      }).length;
+      if (db.docs[p].protonLinkCount !== count || db.docs[p].hasProtonLink !== (count > 0)) {
+        db.docs[p].protonLinkCount = count;
+        db.docs[p].hasProtonLink = count > 0;
+        changed = true;
+      }
+    });
+    if (changed) save(db);
+    return db;
+  }
   function load() {
     try {
       var raw = global.localStorage && global.localStorage.getItem(DB_KEY);
-      if (raw) { var parsed = JSON.parse(raw); if (parsed && parsed.docs) return parsed; }
+      if (raw) { var parsed = JSON.parse(raw); if (parsed && parsed.docs) return migrateProtonCounts(parsed); }
     } catch (e) { /* fall through to seed */ }
-    if (memoryFallback) return memoryFallback;
+    if (memoryFallback) return migrateProtonCounts(memoryFallback);
     var seeded = seed(); save(seeded); return seeded;
   }
   function save(db) {
@@ -181,6 +200,8 @@
 
   function encode(v) {
     if (v instanceof Timestamp) return { __cbTs: v._ms };
+    if (v instanceof Date) return { __cbTs: v.getTime() };
+    if (v && typeof v.__cbIncrement === 'number') return v;
     if (v && v.__cbServerTs) return { __cbTs: Date.now() };
     if (Array.isArray(v)) return v.map(encode);
     if (v && typeof v === 'object') {
@@ -196,6 +217,16 @@
     }
     return v;
   }
+  function applyData(existing, data) {
+    var enc = encode(data || {}), out = {};
+    Object.keys(enc).forEach(function (k) {
+      var v = enc[k];
+      if (v && typeof v.__cbIncrement === 'number') {
+        out[k] = (existing && typeof existing[k] === 'number' ? existing[k] : 0) + v.__cbIncrement;
+      } else out[k] = v;
+    });
+    return out;
+  }
   function sortVal(v) {
     if (v && typeof v.__cbTs === 'number') return v.__cbTs;
     if (v instanceof Timestamp) return v._ms;
@@ -207,20 +238,26 @@
   function autoId() { return 'demo-' + Date.now().toString(36) + '-' + (++counter).toString(36) + Math.random().toString(36).slice(2, 8); }
 
   function DocRef(path) { this.path = path; this.id = path.split('/').pop(); }
+  Object.defineProperty(DocRef.prototype, 'parent', {
+    get: function () {
+      var parts = this.path.split('/');
+      return parts.length > 1 ? new Query(parts.slice(0, -1).join('/')) : null;
+    }
+  });
   DocRef.prototype.collection = function (name) { return new Query(this.path + '/' + name); };
   DocRef.prototype.get = function () {
     var db = load(), data = db.docs[this.path];
     return Promise.resolve(new DocSnap(this, data));
   };
   DocRef.prototype.set = function (data, opts) {
-    var db = load(), enc = encode(data || {});
+    var db = load(), enc = applyData(db.docs[this.path], data);
     db.docs[this.path] = (opts && opts.merge && db.docs[this.path]) ? Object.assign({}, db.docs[this.path], enc) : enc;
     save(db); return Promise.resolve();
   };
   DocRef.prototype.update = function (data) {
     var db = load();
     if (!db.docs[this.path]) { var e = new Error('No document to update: ' + this.path); e.code = 'firestore/not-found'; return Promise.reject(e); }
-    db.docs[this.path] = Object.assign({}, db.docs[this.path], encode(data || {}));
+    db.docs[this.path] = Object.assign({}, db.docs[this.path], applyData(db.docs[this.path], data));
     save(db); return Promise.resolve();
   };
   DocRef.prototype.delete = function () {
@@ -230,23 +267,36 @@
   function DocSnap(ref, raw) { this.ref = ref; this.id = ref.id; this.exists = raw !== undefined; this._raw = raw; }
   DocSnap.prototype.data = function () { return this.exists ? decode(JSON.parse(JSON.stringify(this._raw))) : undefined; };
 
-  function Query(path) { this.path = path; this._where = []; this._order = null; this._limit = null; this._after = null; }
+  function Query(path, group) { this.path = path; this._group = group || null; this._where = []; this._order = null; this._limit = null; this._after = null; }
+  Object.defineProperty(Query.prototype, 'parent', {
+    get: function () {
+      if (this._group) return null;
+      var parts = this.path.split('/');
+      return parts.length > 1 ? new DocRef(parts.slice(0, -1).join('/')) : null;
+    }
+  });
   Query.prototype.doc = function (id) { return new DocRef(this.path + '/' + (id == null || id === '' ? autoId() : String(id))); };
   Query.prototype.where = function (field, op, value) { var q = this._clone(); q._where.push([field, op, value]); return q; };
   Query.prototype.orderBy = function (field, dir) { var q = this._clone(); q._order = [field, dir || 'asc']; return q; };
   Query.prototype.limit = function (n) { var q = this._clone(); q._limit = n; return q; };
   Query.prototype.startAfter = function (snap) { var q = this._clone(); q._after = snap && snap.id ? snap.id : snap; return q; };
   Query.prototype._clone = function () {
-    var q = new Query(this.path); q._where = this._where.slice(); q._order = this._order; q._limit = this._limit; q._after = this._after; return q;
+    var q = new Query(this.path, this._group); q._where = this._where.slice(); q._order = this._order; q._limit = this._limit; q._after = this._after; return q;
   };
   Query.prototype.add = function (data) { var ref = this.doc(); return ref.set(data).then(function () { return ref; }); };
   Query.prototype.get = function () {
-    var db = load(), prefix = this.path + '/', rows = [];
+    var db = load(), prefix = this.path + '/', rows = [], self0 = this;
     Object.keys(db.docs).forEach(function (p) {
+      if (self0._group) {
+        var parts = p.split('/');
+        if (parts.length < 2 || parts[parts.length - 2] !== self0._group) return;
+        rows.push({ id: parts[parts.length - 1], path: p, raw: db.docs[p] });
+        return;
+      }
       if (p.indexOf(prefix) !== 0) return;
       var rest = p.slice(prefix.length);
       if (rest.indexOf('/') !== -1) return; // direct children only
-      rows.push({ id: rest, raw: db.docs[p] });
+      rows.push({ id: rest, path: p, raw: db.docs[p] });
     });
     var self = this;
     this._where.forEach(function (w) {
@@ -275,7 +325,7 @@
       if (idx >= 0) rows = rows.slice(idx + 1);
     }
     if (this._limit != null) rows = rows.slice(0, this._limit);
-    var docs = rows.map(function (r) { return new DocSnap(new DocRef(self.path + '/' + r.id), r.raw); });
+    var docs = rows.map(function (r) { return new DocSnap(new DocRef(r.path || (self.path + '/' + r.id)), r.raw); });
     return Promise.resolve({ docs: docs, size: docs.length, empty: docs.length === 0, forEach: function (fn) { docs.forEach(fn); } });
   };
 
@@ -287,10 +337,10 @@
     var db = load();
     this._ops.forEach(function (op) {
       if (op[0] === 'set') {
-        var enc = encode(op[2] || {});
+        var enc = applyData(db.docs[op[1].path], op[2]);
         db.docs[op[1].path] = (op[3] && op[3].merge && db.docs[op[1].path]) ? Object.assign({}, db.docs[op[1].path], enc) : enc;
       } else if (op[0] === 'update') {
-        if (db.docs[op[1].path]) db.docs[op[1].path] = Object.assign({}, db.docs[op[1].path], encode(op[2] || {}));
+        if (db.docs[op[1].path]) db.docs[op[1].path] = Object.assign({}, db.docs[op[1].path], applyData(db.docs[op[1].path], op[2]));
       } else if (op[0] === 'delete') { delete db.docs[op[1].path]; }
     });
     save(db); return Promise.resolve();
@@ -298,6 +348,7 @@
 
   var firestoreStub = {
     collection: function (name) { return new Query(String(name)); },
+    collectionGroup: function (name) { return new Query(String(name), String(name)); },
     batch: function () { return new Batch(); },
     runTransaction: function (fn) {
       var tx = {
@@ -372,7 +423,7 @@
     auth: function () { return authStub; },
     firestore: Object.assign(function () { return firestoreStub; }, {
       Timestamp: Timestamp,
-      FieldValue: { serverTimestamp: function () { return { __cbServerTs: true }; } },
+      FieldValue: { serverTimestamp: function () { return { __cbServerTs: true }; }, increment: function (n) { return { __cbIncrement: Number(n) || 0 }; } },
       FieldPath: { documentId: function () { return { __cbDocId: true }; } }
     })
   };

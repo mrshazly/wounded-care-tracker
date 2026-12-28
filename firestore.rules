@@ -408,6 +408,12 @@ service cloud.firestore {
           || request.resource.data.hasPassport is bool)
         && (!('passportUploadedToDrive' in request.resource.data)
           || request.resource.data.passportUploadedToDrive is bool)
+        && (!('protonLinkCount' in request.resource.data)
+          || (request.resource.data.protonLinkCount is int
+            && request.resource.data.protonLinkCount >= 0
+            && request.resource.data.protonLinkCount <= 20))
+        && (!('hasProtonLink' in request.resource.data)
+          || request.resource.data.hasProtonLink is bool)
         && (!('companionCount' in request.resource.data)
           || (request.resource.data.companionCount is int
             && request.resource.data.companionCount >= 0
@@ -709,8 +715,20 @@ service cloud.firestore {
     // an unfiltered list is denied; updates are limited to the same fields
     // an assignee may change through the patient path.
     match /{path=**}/tasks/{taskId} {
-      allow get, list: if isAssignedTaskResource();
+      // Assignee (incl. volunteer) as before, plus the same readers the
+      // nested patients/{id}/tasks rule already allows, so the weekly
+      // summary can use a date-filtered collection-group query instead of
+      // reading every patient's tasks. The extra branch depends only on
+      // the requester, never on document fields.
+      allow get, list: if isAssignedTaskResource()
+        || (canViewPatients() && (canEditPatients() || canManageTasks()));
       allow update: if isAssignedTaskResource() && assigneeTaskUpdate();
+    }
+
+    // Same readers as the nested patients/{id}/costs rule, for the weekly
+    // summary's date-filtered collection-group query over costs.
+    match /{path=**}/costs/{costId} {
+      allow get, list: if canViewPatients();
     }
 
     match /{document=**} {
