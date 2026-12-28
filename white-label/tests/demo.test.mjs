@@ -155,3 +155,22 @@ assert.ok(!afterReset.docs.some(d => d.data().title === 'Demo task'), 'reset dro
 await auth.signOut();
 assert.equal(auth.currentUser, null);
 console.log('ALL DEMO TESTS PASSED');
+
+// --- Costs center (EGP + USD) static + data checks ---
+{
+  for (const needle of ['data-page="costs"', 'renderCostsCenter', 'costsCenterStyles',
+                        'Total this month', 'Total all time', 'Patients with costs',
+                        'Missing evidence', 'costCenterMonth', 'costCenterPatient',
+                        'costCenterEvidence', 'costCenterCurrency', 'exportCostsCenterCsv',
+                        'Added by', "db.collectionGroup('costs')"]) {
+    assert.ok(html.includes(needle), `costs center includes ${needle}`);
+  }
+  const allCosts = await db.collectionGroup('costs').get();
+  assert.ok(allCosts.size >= 5, 'collectionGroup costs seed');
+  const currencies = new Set(allCosts.docs.map(d => d.data().currency || 'EGP'));
+  assert.ok(currencies.has('EGP') && currencies.has('USD'), 'seed has EGP and USD costs');
+  for (const d of allCosts.docs) {
+    assert.ok(d.ref.parent.parent.id.startsWith('2600'), 'cost patient id from ref');
+  }
+}
+console.log('COSTS CENTER TESTS PASSED');

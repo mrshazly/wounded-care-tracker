@@ -119,6 +119,13 @@ service cloud.firestore {
       return permission('manageSettings') || permission('manageUsers');
     }
 
+    // Costs are EGP or USD. Legacy/service-request costs may omit currency
+    // (treated as EGP by clients); if present it must be one of the two.
+    function validCostCurrency() {
+      return !('currency' in request.resource.data)
+        || request.resource.data.currency in ['EGP', 'USD'];
+    }
+
     function ownsAppendMetadata() {
       return signedIn()
         && request.resource.data.get('createdBy', null) == request.auth.uid
@@ -596,10 +603,11 @@ service cloud.firestore {
 
       match /costs/{costId} {
         allow get, list: if canViewPatients();
-        allow create: if (canCreateCareRecords()
+        allow create: if validCostCurrency() && (canCreateCareRecords()
             || (!isVolunteer() && isTaskAssignee(patientId, request.resource.data.get('taskId', ''))
               && get(/databases/$(database)/documents/patients/$(patientId)/tasks/$(request.resource.data.taskId)).data.get('status', '') == 'Completed')) && ownsAppendMetadata();
-        allow update, delete: if canManagePatientTabRecords();
+        allow update: if canManagePatientTabRecords() && validCostCurrency();
+        allow delete: if canManagePatientTabRecords();
       }
     }
 
