@@ -689,13 +689,14 @@ service cloud.firestore {
       allow create, update: if settingId == 'general'
         && canManageAppSettings()
         && request.resource.data.keys().hasOnly([
-          'timeZone', 'reminderLeadMinutes', 'overdueRepeatMinutes',
+          'usdEgpRate', 'timeZone', 'reminderLeadMinutes', 'overdueRepeatMinutes',
           'serviceTypes', 'attachmentTypes', 'updatedAt', 'updatedBy'
         ])
         && request.resource.data.keys().hasAll([
-          'timeZone', 'reminderLeadMinutes', 'overdueRepeatMinutes',
+          'usdEgpRate', 'timeZone', 'reminderLeadMinutes', 'overdueRepeatMinutes',
           'serviceTypes', 'attachmentTypes', 'updatedAt', 'updatedBy'
         ])
+        && (!('usdEgpRate' in request.resource.data) || (request.resource.data.usdEgpRate is number && request.resource.data.usdEgpRate > 0 && request.resource.data.usdEgpRate < 10000))
         && request.resource.data.timeZone is string
         && request.resource.data.timeZone.size() > 0
         && request.resource.data.timeZone.size() <= 100
