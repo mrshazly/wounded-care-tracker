@@ -1070,6 +1070,55 @@ summary:focus-visible {
   opacity: 0.94;
 }
 </style>
+<style id="patientCostsFitFix">
+/* Patient Costs: fixed proportional columns, no clipping, compact rows (desktop) */
+@media(min-width:769px){
+ .table-wrap>table.costs-table{table-layout:fixed!important;width:100%!important;min-width:0!important;max-width:100%!important}
+ .costs-table th:nth-child(1){width:12%}.costs-table th:nth-child(2){width:12%}
+ .costs-table th:nth-child(3){width:11%}.costs-table th:nth-child(4){width:9.5%}
+ .costs-table th:nth-child(5){width:10%}.costs-table th:nth-child(6){width:11%}
+ .costs-table th:nth-child(7){width:7.5%}.costs-table th:nth-child(8){width:9%}
+ .costs-table th:nth-child(9){width:18%}
+ .costs-table th,.costs-table td{padding:9px 8px!important;vertical-align:middle!important;min-width:0!important;overflow:hidden}
+ .costs-table td{font-size:13px;line-height:1.4}
+ .costs-table th{white-space:normal!important;overflow-wrap:break-word!important;word-break:normal!important;line-height:1.3}
+ .costs-table td.cost-col-date,.costs-table td.cost-col-amount{white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important}
+ .costs-table td.cost-col-description,.costs-table td.cost-col-purpose,.costs-table td.cost-col-evidence,.costs-table td.cost-col-receipt{white-space:normal!important;overflow-wrap:break-word!important;word-break:normal!important}
+ .costs-table .cost-row-actions{display:flex!important;flex-wrap:wrap!important;gap:6px!important;min-width:0!important;width:100%;justify-content:center}
+ .costs-table .cost-row-actions .btn{flex:1 1 42%;min-width:0;min-height:36px;padding:6px 8px!important;font-size:12px;line-height:1.25;white-space:normal!important;text-align:center;justify-content:center}
+}
+@media(min-width:769px) and (max-width:1100px){
+ .costs-table th:nth-child(1){width:10%}.costs-table th:nth-child(2){width:10%}
+ .costs-table th:nth-child(3){width:12%}.costs-table th:nth-child(4){width:11%}
+ .costs-table th:nth-child(5){width:9%}.costs-table th:nth-child(6){width:10%}
+ .costs-table th:nth-child(7){width:7%}.costs-table th:nth-child(8){width:9%}
+ .costs-table th:nth-child(9){width:22%}
+ .costs-table th,.costs-table td{padding:8px 5px!important}
+ .costs-table td{font-size:12px}
+ .costs-table .cost-row-actions .btn{flex:1 1 100%}
+ .costs-table th{white-space:normal!important;overflow-wrap:break-word!important;word-break:normal!important;line-height:1.3}
+}
+@media(min-width:769px) and (max-width:1100px){
+ .costs-table td.cost-col-date,.costs-table td.cost-col-amount{font-size:11.5px}
+ .costs-table th{font-size:10px}
+ .costs-table .pill,.costs-table .drive-status{padding:4px 5px!important;min-width:0!important;font-size:10.5px}
+}
+@media(max-width:768px){
+ .panel .table-wrap>table.costs-table{min-width:680px!important;width:680px!important;table-layout:fixed!important}
+ .costs-table th,.costs-table td{min-width:0!important;padding:9px 7px!important}
+ .costs-table th:nth-child(1){width:12%}.costs-table th:nth-child(2){width:12%}
+ .costs-table th:nth-child(3){width:13%}.costs-table th:nth-child(4){width:12%}
+ .costs-table th:nth-child(5){width:10%}.costs-table th:nth-child(6){width:10%}
+ .costs-table th:nth-child(7){width:8%}.costs-table th:nth-child(8){width:10%}
+ .costs-table th:nth-child(9){width:13%}
+ .costs-table td.cost-col-date,.costs-table td.cost-col-amount{white-space:nowrap!important;font-size:11.5px}
+ .costs-table th{white-space:normal!important;overflow-wrap:break-word!important;font-size:10px}
+ .costs-table .pill,.costs-table .drive-status{padding:4px 5px!important;min-width:0!important;font-size:10.5px}
+ .costs-table td.cost-col-description,.costs-table td.cost-col-purpose,.costs-table td.cost-col-evidence,.costs-table td.cost-col-receipt{white-space:normal!important;overflow-wrap:break-word!important}
+ .costs-table .cost-row-actions{min-width:0!important;flex-wrap:wrap!important}
+ .costs-table .cost-row-actions .btn{flex:1 1 100%;min-height:36px;white-space:normal!important}
+}
+</style>
 </head>
 <body>
 <div id="emailVerificationView" class="login-wrap hidden"><div class="login-card"><div class="login-logo has-image"><img src="/images/wings-for-hope-project-mark.png" alt="Wings for Hope Project"></div><h1>Verify your email</h1><p>Check your inbox for a verification link. Protected patient data stays unavailable until your email address is verified.</p><div id="emailVerificationError" class="alert hidden" role="status"></div><button type="button" class="btn primary" id="resendVerification">Resend verification email</button><button type="button" class="btn" id="checkVerification" style="margin-top:10px">I have verified my email</button><button type="button" class="btn" id="verificationSignOut" style="margin-top:10px">Sign out</button></div></div>
