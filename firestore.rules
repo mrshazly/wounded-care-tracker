@@ -63,8 +63,8 @@ service cloud.firestore {
         && (
           isAdmin()
           || (isManager() && permissionName in [
-            'viewPatients', 'editPatients', 'manageTasks',
-            'manageDirectory', 'viewReports', 'manageSettings'
+            'viewPatients', 'addPatients', 'editPatients', 'manageTasks',
+            'manageDirectory', 'viewReports', 'manageSettings', 'approveCosts', 'reviewTasks'
           ])
           || (hasAccessProfile() && profileActive()
             && profileRole() != 'volunteer'
@@ -107,6 +107,9 @@ service cloud.firestore {
       return isAdmin() || isManager() || permission('manageTasks');
     }
 
+    function canApproveCosts() { return isAdmin() || isManager() || permission('approveCosts'); }
+    function canReviewTasks() { return isAdmin() || isManager() || permission('reviewTasks') || permission('manageTasks'); }
+    function validApprovalCreate() { return !('approvalStatus' in request.resource.data) || request.resource.data.approvalStatus == (canApproveCosts() ? 'approved' : 'pending'); }
     function canCreateCareRecords() {
       return permission('editPatients') || permission('manageTasks');
     }
@@ -159,7 +162,8 @@ service cloud.firestore {
 
     function assigneeTaskUpdate() {
       return request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['status', 'contactNotes', 'dueAt', 'updatedAt', 'updatedBy', 'completionConfirmed', 'patientAttendance', 'completionOutcome', 'completedAt', 'costStatus', 'costReportedAt', 'completionServiceId', 'completionTimelineId'])
+          .hasOnly(['status', 'contactNotes', 'dueAt', 'updatedAt', 'updatedBy', 'completionConfirmed', 'patientAttendance', 'completionOutcome', 'completedAt', 'costStatus', 'costReportedAt', 'completionServiceId', 'completionTimelineId', 'reviewRequestedAt', 'reviewedBy', 'reviewedAt'])
+        && (!isVolunteer() || request.resource.data.get('status', '') != 'Completed')
         && (request.resource.data.get('status', '') != 'Completed'
           || resource.data.get('status', '') == 'Completed'
           || hasConfirmedTaskCompletion());
@@ -252,7 +256,7 @@ service cloud.firestore {
         && request.resource.data.get('role', '') in ['staff', 'manager', 'volunteer']
         && request.resource.data.get('active', false) is bool
         && request.resource.data.get('permissions', {}) is map
-        && request.resource.data.get('permissions', {}).keys().hasOnly(['viewPatients'])
+        && request.resource.data.get('permissions', {}).keys().hasOnly(['viewPatients','addPatients','editPatients','manageTasks','manageDirectory','viewReports','manageSettings','approveCosts','reviewTasks'])
         && request.resource.data.get('createdAt', null) == request.time
         && request.resource.data.get('updatedAt', null) == request.time
         && request.resource.data.get('updatedBy', '') == request.auth.uid
@@ -282,7 +286,7 @@ service cloud.firestore {
         && request.resource.data.get('active', false) is bool
         && request.resource.data.get('permissions', {}) is map
         && request.resource.data.get('permissions', {}).keys().hasOnly([
-          'viewPatients', 'editPatients', 'manageUsers', 'viewReports', 'manageSettings'
+          'viewPatients', 'addPatients', 'editPatients', 'manageTasks', 'manageDirectory', 'manageUsers', 'viewReports', 'manageSettings', 'approveCosts', 'reviewTasks'
         ])
         && request.resource.data.get('createdAt', null) == request.time
         && request.resource.data.get('updatedAt', null) == request.time
@@ -293,8 +297,7 @@ service cloud.firestore {
         ])
         || (canClaimEmailInvite(uid)
           && request.resource.data.get('permissions', {}) is map
-          && request.resource.data.get('permissions', {}).keys().hasOnly(['viewPatients'])
-          && request.resource.data.get('permissions', {}).get('viewPatients', false) == true
+          && request.resource.data.get('permissions', {}).keys().hasOnly(['viewPatients','addPatients','editPatients','manageTasks','manageDirectory','viewReports','manageSettings','approveCosts','reviewTasks'])
           && request.resource.data.get('createdAt', null) == request.time
           && request.resource.data.get('updatedAt', null) == request.time
           && request.resource.data.get('updatedBy', '') == request.auth.uid
@@ -308,7 +311,7 @@ service cloud.firestore {
         && request.resource.data.get('updatedAt', null) == request.time
         && request.resource.data.get('updatedBy', '') == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'role', 'active', 'name', 'phone', 'updatedAt', 'updatedBy'
+          'role', 'active', 'permissions', 'name', 'phone', 'updatedAt', 'updatedBy'
         ]);
       allow delete: if isBootstrapAdmin()
         && uid != request.auth.uid
@@ -547,7 +550,7 @@ service cloud.firestore {
               && get(/databases/$(database)/documents/patients/$(patientId)/tasks/$(request.resource.data.taskId)).data.get('status', '') == 'Completed'))
           && validAttachmentCreate()
           && ownsAppendMetadata();
-        allow update: if canManagePatientTabRecords()
+        allow update: if (canManagePatientTabRecords() || canEditPatients() || canManageTasks())
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'type', 'updatedAt', 'updatedBy'])
           && request.resource.data.get('name', '') is string
           && request.resource.data.name.size() > 0
@@ -573,7 +576,7 @@ service cloud.firestore {
             && (request.resource.data.get('status', '') != 'Completed'
               || resource.data.get('status', '') == 'Completed'
               || hasConfirmedTaskCompletion()));
-        allow delete: if canManagePatientTabRecords() || canManageTasks();
+        allow delete: if canManagePatientTabRecords();
       }
 
       match /interactions/{interactionId} {
@@ -590,7 +593,7 @@ service cloud.firestore {
               && isTaskAssignee(patientId, request.resource.data.get('taskId', ''))
               && isTaskCompletionArtifact(patientId, request.resource.data.get('taskId', ''), entryId, 'timeline')))
           && ownsAppendMetadata();
-        allow update: if canManagePatientTabRecords();
+        allow update: if canManagePatientTabRecords() || canEditPatients() || canManageTasks();
         allow delete: if canManagePatientTabRecords();
       }
 
@@ -598,15 +601,16 @@ service cloud.firestore {
         allow get, list: if canViewPatients();
         allow create: if canCreateCareRecords()
             && !('taskId' in request.resource.data) && ownsAppendMetadata();
-        allow update, delete: if canManagePatientTabRecords();
+        allow update: if canManagePatientTabRecords() || canEditPatients() || canManageTasks();
+        allow delete: if canManagePatientTabRecords();
       }
 
       match /costs/{costId} {
         allow get, list: if canViewPatients();
-        allow create: if validCostCurrency() && (canCreateCareRecords()
+        allow create: if validCostCurrency() && validApprovalCreate() && (canCreateCareRecords()
             || (!isVolunteer() && isTaskAssignee(patientId, request.resource.data.get('taskId', ''))
               && get(/databases/$(database)/documents/patients/$(patientId)/tasks/$(request.resource.data.taskId)).data.get('status', '') == 'Completed')) && ownsAppendMetadata();
-        allow update: if canManagePatientTabRecords() && validCostCurrency();
+        allow update: if validCostCurrency() && (canManagePatientTabRecords() || canApproveCosts() || ((canEditPatients() || canManageTasks()) && request.resource.data.get('approvalStatus', 'pending') == 'pending'));
         allow delete: if canManagePatientTabRecords();
       }
     }
