@@ -94,13 +94,13 @@ service cloud.firestore {
     }
 
     function canEditPatients() {
-      return isAdmin() || isManager() || permission('editPatients') || permission('manageSettings');
+      return isAdmin() || isManager() || permission('editPatients');
     }
 
     // Hard-deleting a patient record is Super Admin/admin only. Managers
     // keep archive (patient update) and patient-tab record deletes.
     function canDeletePatients() {
-      return isAdmin() || permission('deletePatients');
+      return isAdmin();
     }
 
     function canManageTasks() {
@@ -115,7 +115,7 @@ service cloud.firestore {
     }
 
     function canManageDirectory() {
-      return isAdmin() || isManager() || permission('manageDirectory') || permission('manageSettings');
+      return isAdmin() || isManager() || permission('manageDirectory') || permission('editDirectory');
     }
 
     function canManageAppSettings() {
@@ -163,7 +163,11 @@ service cloud.firestore {
     function assigneeTaskUpdate() {
       return request.resource.data.diff(resource.data).affectedKeys()
           .hasOnly(['status', 'contactNotes', 'dueAt', 'updatedAt', 'updatedBy', 'completionConfirmed', 'patientAttendance', 'completionOutcome', 'completedAt', 'costStatus', 'costReportedAt', 'completionServiceId', 'completionTimelineId', 'reviewRequestedAt', 'reviewedBy', 'reviewedAt'])
-        && (!isVolunteer() || request.resource.data.get('status', '') != 'Completed')
+        && (!isVolunteer() || (
+          request.resource.data.get('status', '') in ['In Progress', 'Waiting for Patient', 'Waiting for Doctor', 'Waiting for Medical Center', 'Appointment rescheduled', 'Pending review']
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'contactNotes', 'updatedAt', 'updatedBy', 'completionConfirmed', 'patientAttendance', 'completionOutcome', 'completedAt', 'reviewRequestedAt'])
+          && (request.resource.data.get('status', '') != 'Pending review' || hasConfirmedTaskCompletion())
+        ))
         && (request.resource.data.get('status', '') != 'Completed'
           || resource.data.get('status', '') == 'Completed'
           || hasConfirmedTaskCompletion());
@@ -199,7 +203,8 @@ service cloud.firestore {
         && request.resource.data.get('role', '') == get(invitePath).data.get('role', '')
         && request.resource.data.get('active', false) == true
         && request.resource.data.get('name', '') == get(invitePath).data.get('name', '')
-        && request.resource.data.get('phone', '') == get(invitePath).data.get('phone', '');
+        && request.resource.data.get('phone', '') == get(invitePath).data.get('phone', '')
+        && request.resource.data.get('permissions', {}) == get(invitePath).data.get('permissions', {});
     }
 
     function canClearAppAccessRevocation(uid) {
@@ -256,7 +261,7 @@ service cloud.firestore {
         && request.resource.data.get('role', '') in ['staff', 'manager', 'volunteer']
         && request.resource.data.get('active', false) is bool
         && request.resource.data.get('permissions', {}) is map
-        && request.resource.data.get('permissions', {}).keys().hasOnly(['viewPatients','addPatients','editPatients','manageTasks','manageDirectory','viewReports','manageSettings','approveCosts','reviewTasks'])
+        && request.resource.data.get('permissions', {}).keys().hasOnly(['viewPatients','addPatients','editPatients','archivePatients','deletePatients','viewCosts','editCosts','approveCosts','deleteCosts','viewTasks','editTasks','assignTasks','submitTaskReview','reviewTasks','deleteTasks','viewDirectory','editDirectory','deleteDirectory','deleteRecords','viewActivity','viewReports','manageTasks','manageDirectory','manageSettings','manageUsers','permissionsConfigured'])
         && request.resource.data.get('createdAt', null) == request.time
         && request.resource.data.get('updatedAt', null) == request.time
         && request.resource.data.get('updatedBy', '') == request.auth.uid
@@ -285,9 +290,7 @@ service cloud.firestore {
         && request.resource.data.get('role', '') in ['staff', 'manager', 'volunteer']
         && request.resource.data.get('active', false) is bool
         && request.resource.data.get('permissions', {}) is map
-        && request.resource.data.get('permissions', {}).keys().hasOnly([
-          'viewPatients', 'addPatients', 'editPatients', 'manageTasks', 'manageDirectory', 'manageUsers', 'viewReports', 'manageSettings', 'approveCosts', 'reviewTasks'
-        ])
+        && request.resource.data.get('permissions', {}).keys().hasOnly(['viewPatients','addPatients','editPatients','archivePatients','deletePatients','viewCosts','editCosts','approveCosts','deleteCosts','viewTasks','editTasks','assignTasks','submitTaskReview','reviewTasks','deleteTasks','viewDirectory','editDirectory','deleteDirectory','deleteRecords','viewActivity','viewReports','manageTasks','manageDirectory','manageSettings','manageUsers','permissionsConfigured'])
         && request.resource.data.get('createdAt', null) == request.time
         && request.resource.data.get('updatedAt', null) == request.time
         && request.resource.data.get('updatedBy', '') == request.auth.uid
@@ -297,7 +300,7 @@ service cloud.firestore {
         ])
         || (canClaimEmailInvite(uid)
           && request.resource.data.get('permissions', {}) is map
-          && request.resource.data.get('permissions', {}).keys().hasOnly(['viewPatients','addPatients','editPatients','manageTasks','manageDirectory','viewReports','manageSettings','approveCosts','reviewTasks'])
+          && request.resource.data.get('permissions', {}).keys().hasOnly(['viewPatients','addPatients','editPatients','archivePatients','deletePatients','viewCosts','editCosts','approveCosts','deleteCosts','viewTasks','editTasks','assignTasks','submitTaskReview','reviewTasks','deleteTasks','viewDirectory','editDirectory','deleteDirectory','deleteRecords','viewActivity','viewReports','manageTasks','manageDirectory','manageSettings','manageUsers','permissionsConfigured'])
           && request.resource.data.get('createdAt', null) == request.time
           && request.resource.data.get('updatedAt', null) == request.time
           && request.resource.data.get('updatedBy', '') == request.auth.uid
@@ -517,7 +520,8 @@ service cloud.firestore {
     match /patients/{patientId} {
       allow get, list: if canViewPatients();
       allow create: if canAddPatients() && validEnhancementFields() && validInjuryTypeCreate();
-      allow update: if canEditPatients() && validEnhancementFields() && validInjuryTypeUpdate();
+      allow update: if canEditPatients() && validEnhancementFields() && validInjuryTypeUpdate()
+        && (request.resource.data.get('archived', false) == resource.data.get('archived', false) || isAdmin() || isManager() || permission('archivePatients'));
       allow delete: if canDeletePatients();
 
       match /protonLinks/{linkId} {
@@ -610,7 +614,7 @@ service cloud.firestore {
         allow create: if validCostCurrency() && validApprovalCreate() && (canCreateCareRecords()
             || (!isVolunteer() && isTaskAssignee(patientId, request.resource.data.get('taskId', ''))
               && get(/databases/$(database)/documents/patients/$(patientId)/tasks/$(request.resource.data.taskId)).data.get('status', '') == 'Completed')) && ownsAppendMetadata();
-        allow update: if validCostCurrency() && (canManagePatientTabRecords() || canApproveCosts() || ((canEditPatients() || canManageTasks()) && request.resource.data.get('approvalStatus', 'pending') in ['pending','pending_approval']));
+        allow update: if validCostCurrency() && (canManagePatientTabRecords() || canApproveCosts() || ((canEditPatients() || canManageTasks()) && resource.data.get('createdBy', '') == request.auth.uid && resource.data.get('approvalStatus', 'approved') in ['pending','pending_approval','rejected'] && request.resource.data.get('approvalStatus', 'pending') in ['pending','pending_approval']));
         allow delete: if canManagePatientTabRecords();
       }
     }
