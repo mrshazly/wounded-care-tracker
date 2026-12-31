@@ -109,7 +109,7 @@ service cloud.firestore {
 
     function canApproveCosts() { return isAdmin() || isManager() || permission('approveCosts'); }
     function canReviewTasks() { return isAdmin() || isManager() || permission('reviewTasks') || permission('manageTasks'); }
-    function validApprovalCreate() { return !('approvalStatus' in request.resource.data) || request.resource.data.approvalStatus == (canApproveCosts() ? 'approved' : 'pending'); }
+    function validApprovalCreate() { return !('approvalStatus' in request.resource.data) || (canApproveCosts() ? request.resource.data.approvalStatus == 'approved' : request.resource.data.approvalStatus in ['pending','pending_approval']); }
     function canCreateCareRecords() {
       return permission('editPatients') || permission('manageTasks');
     }
@@ -610,7 +610,7 @@ service cloud.firestore {
         allow create: if validCostCurrency() && validApprovalCreate() && (canCreateCareRecords()
             || (!isVolunteer() && isTaskAssignee(patientId, request.resource.data.get('taskId', ''))
               && get(/databases/$(database)/documents/patients/$(patientId)/tasks/$(request.resource.data.taskId)).data.get('status', '') == 'Completed')) && ownsAppendMetadata();
-        allow update: if validCostCurrency() && (canManagePatientTabRecords() || canApproveCosts() || ((canEditPatients() || canManageTasks()) && request.resource.data.get('approvalStatus', 'pending') == 'pending'));
+        allow update: if validCostCurrency() && (canManagePatientTabRecords() || canApproveCosts() || ((canEditPatients() || canManageTasks()) && request.resource.data.get('approvalStatus', 'pending') in ['pending','pending_approval']));
         allow delete: if canManagePatientTabRecords();
       }
     }
