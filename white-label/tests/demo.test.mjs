@@ -314,3 +314,7 @@ for (const needle of ['row-actions-grid','patient-name-link','costs-center-statu
 assert.ok(!html.includes('>Open patient</button>'), 'no Open patient button anywhere');
 assert.ok(!html.includes("approval!=='approved'?recordStatusPillHtml(approval==='pending'?'Pending approval':'Rejected')"), 'status pill not mixed into Actions');
 console.log('OPTION A TESTS PASSED');
+
+// Narrow table fit: actions never clipped (mockup only)
+for (const needle of ['narrowTableFitFix','overflow-x:hidden!important','table-layout:fixed!important','cols:[15,11,11,10,11,18,24]','cols:[23,13,14,12,14,24]']) assert.ok(html.includes(needle), 'narrow fit '+needle);
+console.log('NARROW TABLE FIT TESTS PASSED');
