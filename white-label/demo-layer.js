@@ -26,7 +26,7 @@
     ].forEach(function (e) { put(e[0], Object.assign({ createdAt: ts(-40), updatedAt: ts(-2) }, e[1])); });
     put('userAccess/demo-nurse', { uid: 'demo-nurse', name: 'Sara Nasser (demo)', email: 'sara@carebridge.example', phone: '0100 555 0101', role: 'manager', active: true, createdAt: ts(-40), updatedAt: ts(-2) });
     put('userAccess/demo-coord', { uid: 'demo-coord', name: 'Omar Adel (demo)', email: 'omar@carebridge.example', phone: '0100 555 0102', role: 'staff', active: true, permissions: { viewPatients: true, editPatients: true, manageTasks: true }, createdAt: ts(-38), updatedAt: ts(-2) });
-    put('appSettings/general', { timeZone: 'Africa/Cairo', reminderLeadMinutes: 60, overdueRepeatMinutes: 240, serviceTypes: ['Imaging', 'Laboratory test', 'Wound care', 'Specialist consultation', 'Surgery', 'Medical transport', 'Other'], attachmentTypes: ['Birth certificate', 'Medical report', 'X-ray / scan', 'Laboratory test', 'Travel document', 'Referral document', 'Injuries photos', 'Others'] });
+    put('appSettings/general', { timeZone: 'Africa/Cairo', reminderLeadMinutes: 60, overdueRepeatMinutes: 240, serviceTypes: ['Transport', 'Medical appointment', 'Surgery', 'Wound care', 'Medication', 'Supplies', 'Prosthetics', 'Documents', 'Payment', 'Other'], attachmentTypes: ['Birth certificate', 'Medical report', 'X-ray / scan', 'Laboratory test', 'Travel document', 'Referral document', 'Injuries photos', 'Others'] });
 
     // Doctors (fake)
     [
@@ -84,12 +84,12 @@
 
     // Tasks / follow-ups (fake), mixed due dates incl. overdue + due today
     var tasks = [
-      ['26001', 'task-1', 'Book prosthetic assessment', 'Specialist consultation', 'demo-nurse', 'Sara Nasser (demo)', 2, 'In Progress', 'doc-3', 'Dr. Karim Nabil (demo)', 'center-2', 'Sunrise Rehabilitation Clinic (demo)'],
+      ['26001', 'task-1', 'Book prosthetic assessment', 'Prosthetics', 'demo-nurse', 'Sara Nasser (demo)', 2, 'In Progress', 'doc-3', 'Dr. Karim Nabil (demo)', 'center-2', 'Sunrise Rehabilitation Clinic (demo)'],
       ['26001', 'task-2', 'Weekly wound review call', 'Wound care', 'demo-coord', 'Omar Adel (demo)', 0, 'Waiting for Patient', 'doc-2', 'Dr. Mariam Fouad (demo)', '', ''],
-      ['26002', 'task-3', 'Send imaging request to center', 'Imaging', 'demo-coord', 'Omar Adel (demo)', -3, 'In Progress', 'doc-1', 'Dr. Hany Khalil (demo)', 'center-1', 'Riverbend Medical Center (demo)'],
+      ['26002', 'task-3', 'Send imaging request to center', 'Medical appointment', 'demo-coord', 'Omar Adel (demo)', -3, 'In Progress', 'doc-1', 'Dr. Hany Khalil (demo)', 'center-1', 'Riverbend Medical Center (demo)'],
       ['26003', 'task-4', 'Confirm rehab session schedule', 'Other', 'demo-nurse', 'Sara Nasser (demo)', 5, 'Waiting for Medical Center', '', '', 'center-2', 'Sunrise Rehabilitation Clinic (demo)'],
-      ['26004', 'task-5', 'Follow-up X-ray appointment', 'Imaging', 'demo-coord', 'Omar Adel (demo)', 7, 'In Progress', 'doc-1', 'Dr. Hany Khalil (demo)', 'center-1', 'Riverbend Medical Center (demo)'],
-      ['26005', 'task-6', 'Arrange medical escort for travel', 'Medical transport', 'demo-nurse', 'Sara Nasser (demo)', 10, 'Waiting for Doctor', 'doc-1', 'Dr. Hany Khalil (demo)', '', ''],
+      ['26004', 'task-5', 'Follow-up X-ray appointment', 'Medical appointment', 'demo-coord', 'Omar Adel (demo)', 7, 'In Progress', 'doc-1', 'Dr. Hany Khalil (demo)', 'center-1', 'Riverbend Medical Center (demo)'],
+      ['26005', 'task-6', 'Arrange medical escort for travel', 'Transport', 'demo-nurse', 'Sara Nasser (demo)', 10, 'Waiting for Doctor', 'doc-1', 'Dr. Hany Khalil (demo)', '', ''],
       ['26006', 'task-7', 'Initial assessment visit', 'Wound care', 'demo-nurse', 'Sara Nasser (demo)', 1, 'In Progress', 'doc-2', 'Dr. Mariam Fouad (demo)', 'center-2', 'Sunrise Rehabilitation Clinic (demo)'],
       ['26008', 'task-8', 'Dressing supplies reorder', 'Wound care', 'demo-coord', 'Omar Adel (demo)', -1, 'Completed', '', '', '', '']
     ];
@@ -104,13 +104,13 @@
 
     // Partner workflow tasks (fake): full lifecycle + driver route + linked costs.
     var partnerTasks = [
-      ['26001','partner-task-1','Transport patient to rehabilitation','Medical transport','drivers','driver-1','Mahmoud Samy (demo)','Assigned',-1,'Home (demo)','Sunrise Rehabilitation Clinic (demo)'],
+      ['26001','partner-task-1','Transport patient to rehabilitation','Transport','drivers','driver-1','Mahmoud Samy (demo)','Assigned',-1,'Home (demo)','Sunrise Rehabilitation Clinic (demo)'],
       ['26008','partner-task-2','Deliver sterile dressing pack','Wound care','suppliers','supplier-1','Nile Dressings Supply (demo)','Confirmed',1,'',''],
-      ['26002','partner-task-3','Specialist wound review','Specialist consultation','doctors','doc-2','Dr. Mariam Fouad (demo)','In Progress',0,'',''],
+      ['26002','partner-task-3','Specialist wound review','Wound care','doctors','doc-2','Dr. Mariam Fouad (demo)','In Progress',0,'',''],
       ['26003','partner-task-4','Rehabilitation session at center','Other','centers','center-2','Sunrise Rehabilitation Clinic (demo)','Done',-1,'',''],
-      ['26004','partner-task-5','Transport patient to imaging','Medical transport','drivers','driver-3','Karim Adel (demo)','Pending review',-2,'Home (demo)','Riverbend Medical Center (demo)'],
+      ['26004','partner-task-5','Transport patient to imaging','Transport','drivers','driver-3','Karim Adel (demo)','Pending review',-2,'Home (demo)','Riverbend Medical Center (demo)'],
       ['26006','partner-task-6','Deliver mobility equipment','Other','suppliers','supplier-3','Care Equipment Store (demo)','Returned',-3,'',''],
-      ['26005','partner-task-7','Airport medical transport','Medical transport','drivers','driver-1','Mahmoud Samy (demo)','Completed',-5,'Home (demo)','Airport (demo)']
+      ['26005','partner-task-7','Airport medical transport','Transport','drivers','driver-1','Mahmoud Samy (demo)','Completed',-5,'Home (demo)','Airport (demo)']
     ];
     partnerTasks.forEach(function (t, i) {
       var history = [{ status: 'Assigned', note: 'Partner task assigned', at: day(-6 + i).toISOString(), by: admin, byName: 'Demo Admin' }];
@@ -213,6 +213,8 @@
     Object.keys(db.docs).forEach(function (p) {
       if (p.indexOf('suppliers/') === 0 && db.docs[p].services === 'Dressings') { db.docs[p].services = 'Medical supplies'; changed = true; }
       if (p.indexOf('drivers/') === 0 && db.docs[p].services === 'Minibus') { db.docs[p].services = 'Ambulance'; changed = true; }
+      if (p.indexOf('/tasks/') !== -1) { var legacyTypes = {'Medical transport':'Transport','Specialist consultation':'Medical appointment','Imaging':'Medical appointment','Laboratory test':'Medical appointment'}; if (legacyTypes[db.docs[p].serviceType]) { db.docs[p].serviceType = legacyTypes[db.docs[p].serviceType]; changed = true; } }
+      if (p === 'appSettings/general') { db.docs[p].serviceTypes = ['Transport','Medical appointment','Surgery','Wound care','Medication','Supplies','Prosthetics','Documents','Payment','Other']; }
       var parts = p.split('/');
       if (parts.length !== 2 || parts[0] !== 'patients') return;
       var count = Object.keys(db.docs).filter(function (q) {

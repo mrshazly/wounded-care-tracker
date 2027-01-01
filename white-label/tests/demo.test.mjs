@@ -185,11 +185,13 @@ assert.ok(!afterReset.docs.some(d => d.data().title === 'Demo task'), 'reset dro
   const partnerCosts = (await db.collectionGroup('costs').get()).docs.map(d => d.data()).filter(c => c.partnerId);
   assert.equal(partnerCosts.length, 2, '2 linked partner costs');
   assert.ok(partnerCosts.every(c => c.approvalStatus === 'pending' && c.taskId), 'partner costs pending approval + task linked');
-  for (const needle of ['Assign to','Partner type','Transport from','Transport to','partnerNotificationsHtml',
+  assert.ok(partnerTasks.every(t => ['Transport','Medical appointment','Surgery','Wound care','Medication','Supplies','Prosthetics','Documents','Payment','Other'].includes(t.serviceType)), 'exact request types seeded');
+  for (const needle of ['REQUEST_TYPES','REQUEST_PARTNER_SUGGESTION','assigneeLinkHtml','data-assignee-partner-kind','caseManagerDisplay','Assign to','Partner type','Transport from','Transport to','partnerNotificationsHtml',
                         'taskPartnerFilter','taskAssignmentFilter','taskOverdueOnly','partnerDetailHtml',
-                        'Assigned','Confirmed','Pending review','Returned','دليل الشركاء','تنبيهات سير عمل الشركاء']) {
+                        'Assigned','Confirmed','Pending review','Returned','موعد طبي','مستلزمات','دليل الشركاء','تنبيهات سير عمل الشركاء']) {
     assert.ok(html.includes(needle), `partner workflow includes ${needle}`);
   }
+  assert.ok(!html.includes("false,doctors") && !html.includes("false,centers"), "request form clean");
 }
 
 await auth.signOut();
