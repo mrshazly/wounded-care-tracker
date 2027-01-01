@@ -99,6 +99,32 @@
       });
     });
 
+
+    // Partner workflow tasks (fake): full lifecycle + driver route + linked costs.
+    var partnerTasks = [
+      ['26001','partner-task-1','Transport patient to rehabilitation','Medical transport','drivers','driver-1','Mahmoud Samy (demo)','Assigned',-1,'Home (demo)','Sunrise Rehabilitation Clinic (demo)'],
+      ['26008','partner-task-2','Deliver sterile dressing pack','Wound care','suppliers','supplier-1','Nile Dressings Supply (demo)','Confirmed',1,'',''],
+      ['26002','partner-task-3','Specialist wound review','Specialist consultation','doctors','doc-2','Dr. Mariam Fouad (demo)','In Progress',0,'',''],
+      ['26003','partner-task-4','Rehabilitation session at center','Other','centers','center-2','Sunrise Rehabilitation Clinic (demo)','Done',-1,'',''],
+      ['26004','partner-task-5','Transport patient to imaging','Medical transport','drivers','driver-3','Karim Adel (demo)','Pending review',-2,'Home (demo)','Riverbend Medical Center (demo)'],
+      ['26006','partner-task-6','Deliver mobility equipment','Other','suppliers','supplier-3','Care Equipment Store (demo)','Returned',-3,'',''],
+      ['26005','partner-task-7','Airport medical transport','Medical transport','drivers','driver-1','Mahmoud Samy (demo)','Completed',-5,'Home (demo)','Airport (demo)']
+    ];
+    partnerTasks.forEach(function (t, i) {
+      var history = [{ status: 'Assigned', note: 'Partner task assigned', at: day(-6 + i).toISOString(), by: admin, byName: 'Demo Admin' }];
+      if (t[7] !== 'Assigned') history.push({ status: t[7], note: 'Demo workflow update', at: day(-2).toISOString(), by: admin, byName: 'Demo Admin' });
+      put('patients/' + t[0] + '/tasks/' + t[1], {
+        title: t[2], serviceType: t[3], assignmentType: 'partner', assignedToUid: '', assignedToName: t[6],
+        partnerType: t[4], partnerId: t[5], partnerName: t[6], transportFrom: t[9], transportTo: t[10],
+        dueAt: ts(t[8]), status: t[7], workflowHistory: history,
+        doctorId: t[4] === 'doctors' ? t[5] : '', doctorName: t[4] === 'doctors' ? t[6] : '',
+        centerId: t[4] === 'centers' ? t[5] : '', centerName: t[4] === 'centers' ? t[6] : '',
+        contactNotes: 'Demo partner task. Partner does not sign in; staff updates each step.',
+        costStatus: t[1] === 'partner-task-7' ? 'pending_approval' : '',
+        createdAt: ts(-6 + i), updatedAt: ts(-1), createdBy: admin, updatedBy: admin
+      });
+    });
+
     // Services, costs, timeline, interactions, file links (fake)
     var services = [
       ['26001', 'svc-1', 'Wound care', -7, 'doc-2', 'Dr. Mariam Fouad (demo)', 'center-2', 'Sunrise Rehabilitation Clinic (demo)', 'done', 'Dressing changed; wound clean.'],
@@ -119,7 +145,9 @@
       ['26001', 'cost-2', 'Medical transport', 'Ambulance transfer (demo)', 1200, 'EGP', -20],
       ['26003', 'cost-3', 'Rehabilitation sessions x4', 'Physiotherapy block (demo)', 3200, 'EGP', -10],
       ['26005', 'cost-4', 'Travel deposit', 'Treatment travel deposit (demo)', 1500, 'USD', -15],
-      ['26008', 'cost-5', 'Dressing supplies', 'Sterile dressings (demo)', 640, 'EGP', -2]
+      ['26008', 'cost-5', 'Dressing supplies', 'Sterile dressings (demo)', 640, 'EGP', -2],
+      ['26005', 'partner-cost-1', 'Airport medical transport', 'Driver transport linked to partner task (demo)', 1800, 'EGP', -5],
+      ['26004', 'partner-cost-2', 'Imaging transport', 'Driver transport awaiting approval (demo)', 950, 'EGP', -2]
     ];
     costs.forEach(function (c) {
       put('patients/' + c[0] + '/costs/' + c[1], {
@@ -128,6 +156,8 @@
         createdAt: ts(c[6]), updatedAt: ts(c[6]), createdBy: admin, updatedBy: admin
       });
     });
+    Object.assign(docs['patients/26005/costs/partner-cost-1'], { taskId: 'partner-task-7', partnerType: 'drivers', partnerId: 'driver-1', partnerName: 'Mahmoud Samy (demo)', approvalStatus: 'pending', approvalRequestedBy: admin });
+    Object.assign(docs['patients/26004/costs/partner-cost-2'], { taskId: 'partner-task-5', partnerType: 'drivers', partnerId: 'driver-3', partnerName: 'Karim Adel (demo)', approvalStatus: 'pending', approvalRequestedBy: admin });
     var timeline = [
       ['26001', 'tl-1', 'Admitted for assessment', -28, 'Initial assessment completed (demo).'],
       ['26001', 'tl-2', 'Surgery completed', -21, 'Revision surgery successful (demo).'],
@@ -156,7 +186,8 @@
     // Activity log seed (fake)
     [
       ['log-1', '26001', 'patient', 'CREATE', -28], ['log-2', '26001', 'task', 'CREATE', -14],
-      ['log-3', '26003', 'service', 'CREATE', -10], ['log-4', '26006', 'patient', 'CREATE', -3]
+      ['log-3', '26003', 'service', 'CREATE', -10], ['log-4', '26006', 'patient', 'CREATE', -3],
+      ['partner-log-1', '26001', 'task', 'CREATE', -1], ['partner-log-2', '26004', 'task', 'UPDATE', -1], ['partner-log-3', '26005', 'cost', 'CREATE', -5]
     ].forEach(function (l) {
       put('recordLogs/' + l[0], {
         patientId: l[1], recordType: l[2], recordId: l[1], recordPath: 'patients/' + l[1], action: l[3],
@@ -170,13 +201,13 @@
   var memoryFallback = null;
   function migrateProtonCounts(db) {
     var changed = false;
-    if (!Object.keys(db.docs).some(function (p) { return p.indexOf('suppliers/') === 0; }) ||
-        !Object.keys(db.docs).some(function (p) { return p.indexOf('drivers/') === 0; })) {
-      var fresh = seed().docs;
-      Object.keys(fresh).forEach(function (p) {
-        if ((p.indexOf('suppliers/') === 0 || p.indexOf('drivers/') === 0) && !db.docs[p]) { db.docs[p] = fresh[p]; changed = true; }
-      });
-    }
+    var fresh = seed().docs;
+    Object.keys(fresh).forEach(function (p) {
+      var isPartnerSeed = p.indexOf('suppliers/') === 0 || p.indexOf('drivers/') === 0 ||
+        p.indexOf('/tasks/partner-task-') !== -1 || p.indexOf('/costs/partner-cost-') !== -1 ||
+        p.indexOf('recordLogs/partner-log-') === 0;
+      if (isPartnerSeed && !db.docs[p]) { db.docs[p] = fresh[p]; changed = true; }
+    });
     Object.keys(db.docs).forEach(function (p) {
       var parts = p.split('/');
       if (parts.length !== 2 || parts[0] !== 'patients') return;

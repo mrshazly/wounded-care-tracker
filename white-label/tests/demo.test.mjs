@@ -62,7 +62,7 @@ assert.equal(p3.data().caseManagerId, '', 'unassigned patient has empty case man
 assert.ok(html.includes('Case manager') && html.includes('مدير الحالة'), 'case manager label EN + AR mockup');
 assert.ok(html.includes('patientCaseManagerFilter'), 'case manager filter present');
 const tasks = await db.collection('patients').doc('26001').collection('tasks').get();
-assert.equal(tasks.size, 2, 'seed tasks');
+assert.equal(tasks.size, 3, 'seed tasks incl. partner task');
 assert.ok(tasks.docs[0].data().dueAt.toDate() instanceof Date, 'task dueAt toDate()');
 for (const sub of ['services', 'costs', 'timeline', 'interactions', 'protonLinks']) {
   assert.ok((await db.collection('patients').doc('26001').collection(sub).get()).size >= 1, `seed ${sub}`);
@@ -163,6 +163,26 @@ assert.ok(!afterReset.docs.some(d => d.data().title === 'Demo task'), 'reset dro
   assert.ok(!html.includes("pat._protonLinkCount=links.size"), 'no per-patient proton count scan');
   assert.ok(html.includes("db.collectionGroup('tasks')") && html.includes("db.collectionGroup('costs')"),
             'weekly uses collectionGroup');
+}
+
+
+// partner workflow seed + UI contract (mockup only)
+{
+  const partnerTasks = (await db.collectionGroup('tasks').get()).docs.map(d => d.data()).filter(t => t.assignmentType === 'partner');
+  assert.equal(partnerTasks.length, 7, '7 seeded partner tasks');
+  assert.deepEqual([...new Set(partnerTasks.map(t => t.status))].sort(),
+    ['Assigned','Completed','Confirmed','Done','In Progress','Pending review','Returned'].sort(), 'full partner lifecycle seeded');
+  const driverTask = partnerTasks.find(t => t.partnerType === 'drivers' && t.status === 'Assigned');
+  assert.ok(driverTask.transportFrom && driverTask.transportTo, 'driver from/to seeded');
+  assert.ok(Array.isArray(driverTask.workflowHistory) && driverTask.workflowHistory[0].status === 'Assigned', 'workflow history seeded');
+  const partnerCosts = (await db.collectionGroup('costs').get()).docs.map(d => d.data()).filter(c => c.partnerId);
+  assert.equal(partnerCosts.length, 2, '2 linked partner costs');
+  assert.ok(partnerCosts.every(c => c.approvalStatus === 'pending' && c.taskId), 'partner costs pending approval + task linked');
+  for (const needle of ['Assign to','Partner type','Transport from','Transport to','partnerNotificationsHtml',
+                        'taskPartnerFilter','taskAssignmentFilter','taskOverdueOnly','partnerDetailHtml',
+                        'Assigned','Confirmed','Pending review','Returned','دليل الشركاء','تنبيهات سير عمل الشركاء']) {
+    assert.ok(html.includes(needle), `partner workflow includes ${needle}`);
+  }
 }
 
 await auth.signOut();
