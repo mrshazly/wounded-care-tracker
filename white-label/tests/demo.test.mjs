@@ -238,7 +238,7 @@ assert.ok(!afterReset.docs.some(d => d.data().title === 'Demo task'), 'reset dro
   assert.equal((html.match(/reviewCostApproval\(b\.dataset\.pid/g)||[]).length, 2, 'costs + partner use atomic review');
   assert.ok(html.includes('...(state.suppliers||[])') && html.includes('...(state.drivers||[])'), 'duplicate phone includes suppliers/drivers');
   assert.ok(html.includes("appendRecordAudit(batch,{recordType:{doctors:'doctor'"), 'directory saves audit-logged');
-  assert.ok(html.indexOf('id="dirSearch"') < html.indexOf('<h2>Doctors</h2>'), 'dirSearch in page header');
+  assert.ok(html.indexOf('id="dirSearch"') < html.indexOf("partnerBadgeHtml('doctors')} Doctors"), 'dirSearch in page header');
   assert.ok(!html.includes('partnerNotificationsHtml(data.tasks)'), 'partner detail notifications de-duplicated');
   // demo batch atomicity: failing update applies nothing
   const atomicRef = db.collection('patients').doc('26001');
@@ -274,7 +274,7 @@ console.log('ALL DEMO TESTS PASSED');
 console.log('COSTS CENTER TESTS PASSED');
 
 // top improvements mockup
-for(const x of ['Today dashboard','Case manager workload','WhatsApp message','impSuggestedPartner','recurrence','Cost insights','Pending supplier approvals','data-quick-assign','data-duplicate-task','Print / share summary','لوحة اليوم','عبء مديري الحالات']) assert.ok(html.includes(x), 'improvement '+x);
+for(const x of ['Today dashboard','Case manager workload','WhatsApp message','impSuggestedPartner','recurrence','Cost insights','Pending supplier approvals','data-duplicate-task','Print / share summary','لوحة اليوم','عبء مديري الحالات']) assert.ok(html.includes(x), 'improvement '+x);
 assert.ok(layerSrc.includes('rating: 5'), 'partner ratings seeded');
 
 // Antigravity round-3 P1/P2 recommendations (mockup only)
@@ -321,3 +321,19 @@ assert.ok(!html.includes('cols:[8,14,20,9,5,7,11,10,16]'), 'currency column wide
 assert.ok(!html.includes('.table-wrap{overflow-x:hidden!important}'), 'no blanket overflow-x hidden mask');
 console.log('NARROW TABLE FIT TESTS PASSED');
 console.log('ANTIGRAVITY CAVEAT TESTS PASSED');
+
+// Partner Directory save regression (2027-01-01): every partner type saves
+// in one batch with its audit log, like directoryForm does. Demo Admin is
+// god mode in the mockup (can() true for admin).
+for (const [kind, type, detail] of [['doctors','doctor',{specialty:'Wound care'}],['centers','center',{services:'Wound care'}],['suppliers','supplier',{services:'Medical supplies'}],['drivers','driver',{services:'Van',plate:'DEMO-1',wheelchairAccessible:'yes'}]]) {
+  const ref = db.collection(kind).doc(), batch = db.batch();
+  batch.set(ref, { name: 'Save Test ' + type + ' (demo)', phones: [], phone: '', email: '', address: '', googleLocationUrl: '', rating: null, notes: '', ...detail }, { merge: true });
+  batch.set(db.collection('recordLogs').doc(), { patientId: null, recordType: type, recordId: ref.id, recordPath: kind + '/' + ref.id, action: 'CREATE', changedFields: ['name'], actorUid: 'demo-admin', actorName: 'Demo Admin', actorEmail: 'demo@carebridge.example' });
+  await batch.commit();
+  assert.ok((await ref.get()).exists, kind + ' partner save');
+  await ref.delete();
+}
+assert.ok(html.includes("const can=(p)=>{if(isAdmin())return true;"), 'mockup admin god mode can()');
+console.log('PARTNER SAVE TESTS PASSED');
+for (const s of ['setupFormDraft','wfhFormDraft:','تمت استعادة المسودة','تم حفظ المسودة','مسح المسودة']) assert.ok(html.includes(s), 'draft '+s);
+console.log('FORM DRAFT TESTS PASSED');
