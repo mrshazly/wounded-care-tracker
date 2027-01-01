@@ -183,7 +183,7 @@ assert.ok(!afterReset.docs.some(d => d.data().title === 'Demo task'), 'reset dro
   assert.ok(driverTask.transportFrom && driverTask.transportTo, 'driver from/to seeded');
   assert.ok(Array.isArray(driverTask.workflowHistory) && driverTask.workflowHistory[0].status === 'Assigned', 'workflow history seeded');
   const partnerCosts = (await db.collectionGroup('costs').get()).docs.map(d => d.data()).filter(c => c.partnerId);
-  assert.equal(partnerCosts.length, 2, '2 linked partner costs');
+  assert.equal(partnerCosts.length, 3, '3 linked partner costs');
   assert.ok(partnerCosts.every(c => c.approvalStatus === 'pending' && c.taskId), 'partner costs pending approval + task linked');
   assert.ok(partnerTasks.every(t => ['Transport','Medical appointment','Surgery','Wound care','Medication','Supplies','Prosthetics','Documents','Payment','Other'].includes(t.serviceType)), 'exact request types seeded');
   for (const needle of ['REQUEST_TYPES','REQUEST_PARTNER_SUGGESTION','assigneeLinkHtml','data-assignee-partner-kind','caseManagerDisplay','Assign to','Partner type','Transport from','Transport to','partnerNotificationsHtml',
@@ -272,3 +272,7 @@ console.log('ALL DEMO TESTS PASSED');
   }
 }
 console.log('COSTS CENTER TESTS PASSED');
+
+// top improvements mockup
+for(const x of ['Today dashboard','Case manager workload','WhatsApp message','impSuggestedPartner','recurrence','Cost insights','Unpaid supplier balance','data-quick-assign','data-duplicate-task','Print / share summary','لوحة اليوم','عبء مديري الحالات']) assert.ok(html.includes(x), 'improvement '+x);
+assert.ok(layerSrc.includes('rating: 5'), 'partner ratings seeded');
