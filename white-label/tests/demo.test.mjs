@@ -238,7 +238,11 @@ assert.ok(!afterReset.docs.some(d => d.data().title === 'Demo task'), 'reset dro
   assert.equal((html.match(/reviewCostApproval\(b\.dataset\.pid/g)||[]).length, 2, 'costs + partner use atomic review');
   assert.ok(html.includes('...(state.suppliers||[])') && html.includes('...(state.drivers||[])'), 'duplicate phone includes suppliers/drivers');
   assert.ok(html.includes("appendRecordAudit(batch,{recordType:{doctors:'doctor'"), 'directory saves audit-logged');
-  assert.ok(html.indexOf('id="dirSearch"') < html.indexOf("partnerBadgeHtml('doctors')} Doctors"), 'dirSearch in page header');
+  assert.ok(html.indexOf('id="dirSearch"') < html.indexOf('aria-label="Doctors">${partnerBadgeHtml'), 'dirSearch in page header');
+  assert.equal((html.match(/partnerBadgeHtml\(/g)||[]).length, 4, 'partner badges only in 4 section headers');
+  assert.ok(!html.includes("partnerBadgeHtml('doctors')} Doctors") && !html.includes("partnerBadgeHtml('centers')} Medical centers"), 'no section title beside badge');
+  assert.ok(html.includes('min-width:172px') && html.includes('font-size:16px'), 'partner badge bigger');
+  assert.equal((html.match(/partner-badge-doctors\{background:#ffffff/g)||[]).length, 2, 'doctor badge white both themes');
   assert.ok(!html.includes('partnerNotificationsHtml(data.tasks)'), 'partner detail notifications de-duplicated');
   // demo batch atomicity: failing update applies nothing
   const atomicRef = db.collection('patients').doc('26001');
@@ -275,7 +279,7 @@ console.log('COSTS CENTER TESTS PASSED');
 
 // top improvements mockup
 for(const x of ['Today dashboard','Case manager workload','WhatsApp message','impSuggestedPartner','recurrence','Cost insights','Pending supplier approvals','data-duplicate-task','Print / share summary','لوحة اليوم','عبء مديري الحالات']) assert.ok(html.includes(x), 'improvement '+x);
-assert.ok(layerSrc.includes('rating: 5'), 'partner ratings seeded');
+assert.ok(!/rating: \d/.test(layerSrc), 'partner ratings not seeded'); assert.ok(!html.includes('impRatingHtml') && !html.includes('No rating'), 'rating removed, last used kept'); assert.ok(html.includes('Last used'), 'last used kept');
 
 // Antigravity round-3 P1/P2 recommendations (mockup only)
 for (const needle of ['impDueTask','impEnsureTodayTasks','impAllTasks','taskTodayOnly','taskServiceTypeFilter',
@@ -303,7 +307,7 @@ console.log('ROUND3 RECOMMENDATION TESTS PASSED');
 
 // Antigravity Option A row actions (mockup only)
 for (const needle of ['row-actions-grid','patient-name-link','costs-center-status','reject-soft',
-                      "cols:[9,12,15,10,9,8,10,11,16]",
+                      "cols:[9,13,17,10,9,8,10,11,13]",
                       "'Date','Patient','Purpose','Amount','Currency','Evidence','Status','Added by','Actions'",
                       'background:#15786f!important','background:#177c70!important',
                       'data-partner-open-patient','directory-actions row-actions-grid',
@@ -316,7 +320,7 @@ assert.ok(!html.includes("approval!=='approved'?recordStatusPillHtml(approval===
 console.log('OPTION A TESTS PASSED');
 
 // Narrow table fit: actions never clipped (mockup only)
-for (const needle of ['narrowTableFitFix v2','@media(min-width:769px)','@media(min-width:1024px){.table-wrap{overflow-x:hidden}}','table-layout:fixed!important','cols:[17,12,12,11,11,15,22]','cols:[23,13,14,12,14,24]','cols:[18,14,12,13,14,11,18]','cols:[12,14,9,13,36,16]','cols:[15,11,17,39,18]','cols:[24,34,24,18]','cols:[16,24,14,10,14,22]','cols:[20,32,14,12,22]','subCols=[18,13,13,11,13,12,20]','subCols=[34,18,16,32]','subCols=[24,14,42,20]','subCols=[18,11,14,14,11,18,14]']) assert.ok(html.includes(needle), 'narrow fit '+needle);
+for (const needle of ['narrowTableFitFix v2','@media(min-width:769px)','@media(min-width:1024px){.table-wrap{overflow-x:hidden}}','table-layout:fixed!important','cols:[19,13,13,11,11,17,16]','cols:[27,15,14,12,16,16]','cols:[18,14,12,13,14,11,18]','cols:[12,14,9,13,36,16]','cols:[15,11,17,39,18]','cols:[24,34,24,18]','cols:[18,27,15,11,14,15]','cols:[22,36,15,13,14]','subCols=[19,14,14,11,13,14,15]','subCols=[38,20,18,24]','subCols=[24,14,42,20]','subCols=[18,11,14,14,11,18,14]']) assert.ok(html.includes(needle), 'narrow fit '+needle);
 assert.ok(!html.includes('cols:[8,14,20,9,5,7,11,10,16]'), 'currency column widened from 5%');
 assert.ok(!html.includes('.table-wrap{overflow-x:hidden!important}'), 'no blanket overflow-x hidden mask');
 console.log('NARROW TABLE FIT TESTS PASSED');
@@ -337,3 +341,5 @@ assert.ok(html.includes("const can=(p)=>{if(isAdmin())return true;"), 'mockup ad
 console.log('PARTNER SAVE TESTS PASSED');
 for (const s of ['setupFormDraft','wfhFormDraft:','تمت استعادة المسودة','تم حفظ المسودة','مسح المسودة']) assert.ok(html.includes(s), 'draft '+s);
 console.log('FORM DRAFT TESTS PASSED');
+assert.ok(html.includes('compact-actions-v2')&&html.includes('min-height:28px!important'),'compact actions');
+console.log('COMPACT ACTIONS TESTS PASSED');
