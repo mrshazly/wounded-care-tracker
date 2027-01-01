@@ -392,6 +392,13 @@
   Batch.prototype.delete = function (ref) { this._ops.push(['delete', ref]); return this; };
   Batch.prototype.commit = function () {
     var db = load();
+    // Atomic: validate every update target before applying any operation.
+    for (var i = 0; i < this._ops.length; i++) {
+      var check = this._ops[i];
+      if (check[0] === 'update' && !db.docs[check[1].path]) {
+        return Promise.reject(new Error('No document to update: ' + check[1].path));
+      }
+    }
     this._ops.forEach(function (op) {
       if (op[0] === 'set') {
         var enc = applyData(db.docs[op[1].path], op[2]);

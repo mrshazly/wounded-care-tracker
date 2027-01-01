@@ -219,6 +219,37 @@ assert.ok(!afterReset.docs.some(d => d.data().title === 'Demo task'), 'reset dro
   assert.ok(html.includes("returned:'red'"), 'Returned uses red tone');
 }
 
+
+// P0/P1/P2 Antigravity round-2 fixes (mockup only)
+{
+  for (const needle of ['partnerAllowedTransitions','reviewReasonPrompt','reviewCostApproval','wheelchairPillHtml',
+                        'costCenterApproval','partner-notification-chip','data-partner-notification-kind',
+                        'teamMemberOpenSettings','assignmentTouched','A new partner task must start as Assigned',
+                        "done:'blue'","assigned:'gray'",'yn-yes','yn-no','rejectionReason','returnReason',
+                        'العودة إلى دليل الشركاء','لم تتم إضافة موردين بعد.','لم تتم إضافة سائقين بعد.',
+                        'سبب الإرجاع','سبب الرفض','كل حالات الاعتماد']) {
+    assert.ok(html.includes(needle), `round2 fix includes ${needle}`);
+  }
+  assert.ok(!html.includes("done:'teal'"), 'Done distinct from In Progress teal');
+  assert.ok(!html.includes('#22c55e') && !html.includes('#ef4444'), 'wheelchair inline colors removed');
+  assert.ok(html.includes("status==='Cancelled'||idx<0"), 'Cancelled hides Step 0/6');
+  assert.ok(html.includes('values.partnerId') && html.includes("costData.approvalStatus==='pending'?'pending_approval'"), 'cost edit syncs pending approval');
+  assert.ok(html.includes('await reviewCostApproval(b.dataset.pid,cost,approve,reason)'), 'atomic cost review used');
+  assert.equal((html.match(/reviewCostApproval\(b\.dataset\.pid/g)||[]).length, 2, 'costs + partner use atomic review');
+  assert.ok(html.includes('...(state.suppliers||[])') && html.includes('...(state.drivers||[])'), 'duplicate phone includes suppliers/drivers');
+  assert.ok(html.includes("appendRecordAudit(batch,{recordType:{doctors:'doctor'"), 'directory saves audit-logged');
+  assert.ok(html.indexOf('id="dirSearch"') < html.indexOf('<h2>Doctors</h2>'), 'dirSearch in page header');
+  assert.ok(!html.includes('partnerNotificationsHtml(data.tasks)'), 'partner detail notifications de-duplicated');
+  // demo batch atomicity: failing update applies nothing
+  const atomicRef = db.collection('patients').doc('26001');
+  const beforeStatus = (await atomicRef.get()).data().status;
+  const badBatch = db.batch();
+  badBatch.update(atomicRef, { status: 'SHOULD_NOT_APPLY' });
+  badBatch.update(db.collection('patients').doc('missing-atomic'), { status: 'x' });
+  await assert.rejects(() => badBatch.commit(), /No document to update/, 'batch rejects missing update');
+  assert.equal((await atomicRef.get()).data().status, beforeStatus, 'batch atomic: first op not applied');
+}
+
 await auth.signOut();
 assert.equal(auth.currentUser, null);
 console.log('ALL DEMO TESTS PASSED');
