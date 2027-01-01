@@ -208,6 +208,15 @@ assert.ok(!afterReset.docs.some(d => d.data().title === 'Demo task'), 'reset dro
   assert.equal((html.match(/caseManagerLinkHtml\(p\)/g)||[]).length, 4, 'case manager linked directory/card/header/overview');
   assert.ok(!html.includes('>View record</button>'), 'directory View record clutter removed, name is the link');
   assert.ok(!html.includes('directory-card-meta'), 'directory card detail clutter removed');
+  // compact lifecycle: one current pill + dots + Step x/6, Returned red, no pill chain
+  for (const needle of ['lifecycle-dots','lifecycle-dot','lifecycle-step','Step ${step}/6','recordStatusPillHtml(status)','data-partner-record-tab','Activity history','سجل النشاط','data-settings-tab']) {
+    assert.ok(html.includes(needle), `compact lifecycle/activity tab includes ${needle}`);
+  }
+  assert.ok(!html.includes('<summary>Workflow history</summary>'), 'Workflow history renamed');
+  assert.ok(!html.includes("['activity','Activity log']"), 'patient activity tab renamed');
+  assert.ok(!html.includes('<h2>Application activity</h2>'), 'settings activity renamed');
+  assert.ok(!html.includes('pill ${i<=idx'), 'all-status pill chain removed');
+  assert.ok(html.includes("returned:'red'"), 'Returned uses red tone');
 }
 
 await auth.signOut();
