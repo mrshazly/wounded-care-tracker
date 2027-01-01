@@ -41,6 +41,18 @@
       ['centers/center-2', { name: 'Sunrise Rehabilitation Clinic (demo)', services: 'Wound care', email: 'hello@sunrise-rehab.example', address: '9 Sunrise Square, Giza (demo address)', phones: [{ label: 'Phone', number: '0100 555 0302' }, { label: 'WhatsApp', number: '0100 555 0302' }], phone: '0100 555 0302', notes: 'Demo clinic: wound care and physiotherapy.', googleLocationUrl: '' }]
     ].forEach(function (e) { put(e[0], Object.assign({ createdAt: ts(-35), updatedAt: ts(-3), createdBy: admin, updatedBy: admin }, e[1])); });
 
+    // Suppliers + Drivers (fake) — Partner Directory preview
+    [
+      ['suppliers/supplier-1', { name: 'Nile Dressings Supply (demo)', services: 'Dressings', email: 'orders@nile-dressings.example', address: '20 Supply Road, Cairo (demo address)', phones: [{ label: 'Phone', number: '0100 555 0401' }, { label: 'WhatsApp', number: '0100 555 0401' }], phone: '0100 555 0401', notes: 'Demo supplier: wound dressings and bandages.', googleLocationUrl: '' }],
+      ['suppliers/supplier-2', { name: 'Hope Prosthetics Workshop (demo)', services: 'Prosthetics', email: 'care@hope-prosthetics.example', address: '7 Workshop Street, Giza (demo address)', phones: [{ label: 'Phone', number: '0100 555 0402' }], phone: '0100 555 0402', notes: 'Demo supplier: prosthetic limbs and fitting.', googleLocationUrl: '' }],
+      ['suppliers/supplier-3', { name: 'Care Equipment Store (demo)', services: 'Equipment', email: 'hello@care-equipment.example', address: '3 Mobility Avenue, Alexandria (demo address)', phones: [{ label: 'Phone', number: '0100 555 0403' }, { label: 'Smart wallet', number: '0100 555 0403' }], phone: '0100 555 0403', notes: 'Demo supplier: wheelchairs and mobility equipment.', googleLocationUrl: '' }]
+    ].forEach(function (e) { put(e[0], Object.assign({ createdAt: ts(-30), updatedAt: ts(-2), createdBy: admin, updatedBy: admin }, e[1])); });
+    [
+      ['drivers/driver-1', { name: 'Mahmoud Samy (demo)', services: 'Van', plate: 'DEMO 101', wheelchairAccessible: 'yes', email: 'mahmoud.driver@carebridge.example', address: 'Cairo', phones: [{ label: 'Phone', number: '0100 555 0501' }, { label: 'WhatsApp', number: '0100 555 0501' }], phone: '0100 555 0501', notes: 'Demo driver: patient transport, wheelchair ramp.', googleLocationUrl: '' }],
+      ['drivers/driver-2', { name: 'Ali Hassan (demo)', services: 'Sedan', plate: 'DEMO 202', wheelchairAccessible: 'no', email: 'ali.driver@carebridge.example', address: 'Giza', phones: [{ label: 'Phone', number: '0100 555 0502' }], phone: '0100 555 0502', notes: 'Demo driver: clinic trips.', googleLocationUrl: '' }],
+      ['drivers/driver-3', { name: 'Karim Adel (demo)', services: 'Minibus', plate: 'DEMO 303', wheelchairAccessible: 'yes', email: 'karim.driver@carebridge.example', address: 'Alexandria', phones: [{ label: 'Phone', number: '0100 555 0503' }, { label: 'WhatsApp', number: '0100 555 0503' }], phone: '0100 555 0503', notes: 'Demo driver: group transport with lift.', googleLocationUrl: '' }]
+    ].forEach(function (e) { put(e[0], Object.assign({ createdAt: ts(-30), updatedAt: ts(-2), createdBy: admin, updatedBy: admin }, e[1])); });
+
     // Patients (all invented)
     var patients = [
       { code: '26001', caseManager: ['demo-nurse','Sara Nasser (demo)','manager'], name: 'Ahmed Samir (demo)', status: 'In Treatment', injuryType: 'Leg Amputation', injury: -210, dob: '1994-03-14', phone: '0100 555 1001', diagnosis: 'Below-knee amputation, healing well. Demo diagnosis text.', recommendation: 'Weekly wound review; prosthetic assessment in 4 weeks.', passport: true, uploaded: true, companions: [{ name: 'Mona Samir (demo)', relation: 'Sister', hasPassport: true, passportUploadedToDrive: true }] },
@@ -158,6 +170,13 @@
   var memoryFallback = null;
   function migrateProtonCounts(db) {
     var changed = false;
+    if (!Object.keys(db.docs).some(function (p) { return p.indexOf('suppliers/') === 0; }) ||
+        !Object.keys(db.docs).some(function (p) { return p.indexOf('drivers/') === 0; })) {
+      var fresh = seed().docs;
+      Object.keys(fresh).forEach(function (p) {
+        if ((p.indexOf('suppliers/') === 0 || p.indexOf('drivers/') === 0) && !db.docs[p]) { db.docs[p] = fresh[p]; changed = true; }
+      });
+    }
     Object.keys(db.docs).forEach(function (p) {
       var parts = p.split('/');
       if (parts.length !== 2 || parts[0] !== 'patients') return;
