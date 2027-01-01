@@ -7,7 +7,7 @@ service cloud.firestore {
 
     function isBootstrapAdmin() {
       return signedIn()
-        && request.auth.token.get('email', '') == 'captintito22@gmail.com'
+        && request.auth.token.get('email', '').lower() == 'captintito22@gmail.com'
         && request.auth.token.get('email_verified', false) == true
         && request.auth.token.get('mustChangePassword', false) != true;
     }
@@ -113,6 +113,11 @@ service cloud.firestore {
 
     function canApproveCosts() { return isAdmin() || permission('approveCosts'); }
     function canReviewTasks() { return isAdmin() || permission('reviewTasks'); }
+    function validApprovalUpdate() {
+      return (!('approvalStatus' in resource.data) && !('approvalStatus' in request.resource.data))
+        || ('approvalStatus' in request.resource.data
+          && request.resource.data.approvalStatus in ['pending','pending_approval','approved','rejected']);
+    }
     function validApprovalCreate() { return isBootstrapAdmin() || request.resource.data.get('approvalStatus','') in ['pending','pending_approval'] || (canApproveCosts() && request.resource.data.get('approvalStatus','') == 'approved' && !('partnerId' in request.resource.data && request.resource.data.partnerId is string && request.resource.data.partnerId.size() > 0)); }
     function validPartnerDirectory(kind) { return isBootstrapAdmin() || ((!('rating' in request.resource.data) || request.resource.data.rating == '' || request.resource.data.rating == null || false) && (kind != 'suppliers' || !('services' in request.resource.data) || request.resource.data.services in ['Medical supplies','Prosthetics','Equipment','Pharmacy','']) && (kind != 'drivers' || ((!('services' in request.resource.data) || request.resource.data.services in ['Sedan','SUV','Van','Ambulance','']) && (!('wheelchairAccessible' in request.resource.data) || request.resource.data.wheelchairAccessible in ['yes','no',true,false])))); }
     function isPartnerTaskData(data) { return data.get('assignmentType','') == 'partner' || (data.get('partnerId','') is string && data.get('partnerId','').size() > 0); }
@@ -675,7 +680,7 @@ service cloud.firestore {
         allow create: if validCostCurrency() && validApprovalCreate() && (canCreateCareRecords()
             || (!isVolunteer() && isTaskAssignee(patientId, request.resource.data.get('taskId', ''))
               && get(/databases/$(database)/documents/patients/$(patientId)/tasks/$(request.resource.data.taskId)).data.get('status', '') == 'Completed')) && ownsAppendMetadata();
-        allow update: if validCostCurrency() && (canManagePatientTabRecords() || canApproveCosts() || ((canEditPatients() || canManageTasks()) && resource.data.get('createdBy', '') == request.auth.uid && resource.data.get('approvalStatus', 'approved') in ['pending','pending_approval','rejected'] && request.resource.data.get('approvalStatus', 'pending') in ['pending','pending_approval']));
+        allow update: if validCostCurrency() && validApprovalUpdate() && (canManagePatientTabRecords() || canApproveCosts() || ((canEditPatients() || canManageTasks()) && resource.data.get('createdBy', '') == request.auth.uid && resource.data.get('approvalStatus', 'approved') in ['pending','pending_approval','rejected'] && 'approvalStatus' in request.resource.data && request.resource.data.approvalStatus in ['pending','pending_approval']));
         allow delete: if canManagePatientTabRecords();
       }
     }

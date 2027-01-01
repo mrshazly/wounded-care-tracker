@@ -4,11 +4,16 @@ service firebase.storage {
     function signedIn() {
       return request.auth != null;
     }
-    function hasPermission(permission) {
+    function isAppCreator() {
       return signedIn()
+        && request.auth.token.get('email_verified', false) == true
+        && request.auth.token.get('email', '').lower() == 'captintito22@gmail.com';
+    }
+    function hasPermission(permission) {
+      return isAppCreator() || (signedIn()
         && request.auth.token.get('mustChangePassword', false) != true
         && request.auth.token.permissions is map
-        && request.auth.token.permissions.get(permission, false) == true;
+        && request.auth.token.permissions.get(permission, false) == true);
     }
 
     match /patient-invoices/{uploaderUid}/{patientId}/{fileName} {

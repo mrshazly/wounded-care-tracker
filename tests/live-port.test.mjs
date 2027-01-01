@@ -64,3 +64,24 @@ assert(!rules.includes("'reviewedBy', 'reviewedAt'])\n        && (!isVolunteer()
 assert(rules.includes('function canDeletePatients() {\n      return isBootstrapAdmin();'),'patient delete AppCreator only');
 assert(!rules.includes("profileRole() == 'admin'"),'legacy admin no blanket');
 console.log('LIVE FULL-TEST AUTH FIX TESTS PASSED');
+
+// Antigravity live full-test round 2 (2027-01-02)
+{
+  const live2 = live;
+  const rules2 = rules;
+  const storage2 = fs.readFileSync('storage.rules','utf8');
+  assert.match(live2, /nextStatus==='Completed'\)\{data\.completionConfirmed=true;data\.patientAttendance='confirmed'/, 'partner approve sends patientAttendance confirmed');
+  assert.doesNotMatch(live2, /completionNotes:o\.confirmationNotes/, 'volunteer completion does not write forbidden completionNotes');
+  assert.match(live2, /completionConfirmed:true,reviewRequestedAt/, 'volunteer pending review sends confirmed completion');
+  assert.doesNotMatch(live2, /\/\^\(createdby\|updatedby/, 'visibleRecord preserves createdBy for Added by / own-cost Edit');
+  assert.match(live2, /userScopedStorageKey\('wfhRecentPatients'\)/, 'recent patients uid-scoped');
+  assert.match(live2, /userScopedStorageKey\('wfhSavedPatientFilters'\)/, 'saved filters uid-scoped');
+  assert.match(live2, /can\('viewReports'\)\?`/, 'Settings reports gated by viewReports');
+  assert.match(live2, /visibleCards=cards\.filter/, 'today cards permission-filtered');
+  assert.match(live2, /id="returnReasonWrap"/, 'inline return reason preserves parent form');
+  assert.match(live2, /\.btn\{text-decoration:none\}/, 'WhatsApp link no underline');
+  assert.match(rules2, /validApprovalUpdate\(\)/, 'cost update cannot delete approvalStatus');
+  assert.match(rules2, /get\('email', ''\)\.lower\(\) == 'captintito22@gmail\.com'/, 'bootstrap email case-insensitive');
+  assert.match(storage2, /isAppCreator\(\)/, 'storage rules AppCreator god mode');
+  console.log('ANTIGRAVITY LIVE ROUND2 FIX TESTS PASSED');
+}
