@@ -666,27 +666,27 @@ service cloud.firestore {
     }
 
     match /doctors/{doctorId} {
-      allow get, list: if canViewPatients();
+      allow get, list: if canViewPatients() || canManageDirectory();
       allow create, update: if canManageDirectory() && validEnhancementFields() && validPartnerDirectory('doctors');
       // Delete is AppCreator (primary Super Admin) only — no member/manager/staff.
       allow delete: if isBootstrapAdmin();
     }
 
     match /centers/{centerId} {
-      allow get, list: if canViewPatients();
+      allow get, list: if canViewPatients() || canManageDirectory();
       allow create, update: if canManageDirectory() && validEnhancementFields() && validPartnerDirectory('centers');
       // Delete is AppCreator (primary Super Admin) only — no member/manager/staff.
       allow delete: if isBootstrapAdmin();
     }
 
     match /suppliers/{supplierId} {
-      allow get, list: if canViewPatients();
+      allow get, list: if canViewPatients() || canManageDirectory();
       allow create, update: if canManageDirectory() && validEnhancementFields() && validPartnerDirectory('suppliers');
       allow delete: if isBootstrapAdmin();
     }
 
     match /drivers/{driverId} {
-      allow get, list: if canViewPatients();
+      allow get, list: if canViewPatients() || canManageDirectory();
       allow create, update: if canManageDirectory() && validEnhancementFields() && validPartnerDirectory('drivers');
       allow delete: if isBootstrapAdmin();
     }

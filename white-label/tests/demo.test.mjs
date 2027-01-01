@@ -345,3 +345,41 @@ assert.ok(html.includes('compact-actions-v2')&&html.includes('min-height:28px!im
 console.log('COMPACT ACTIONS TESTS PASSED');
 assert.ok(html.includes('data-connection-retry')&&html.includes("typeof firebase==='undefined'"),'mockup firebase load guard');
 console.log('CONNECTION GUARD TESTS PASSED');
+// Antigravity full-test fixes (2027-01-01)
+assert.ok(html.includes('#content .table-wrap td .task-actions .btn'),'mockup row action wrap specificity');
+assert.ok(html.includes('function showValidationToast(message)')&&html.includes("showValidationToast(!o.purpose.trim()?'Purpose is required.'"),'mockup submit lock reset');
+assert.ok(html.includes('#app.shell>.main>.topbar .lang-toggle')&&html.includes('flex:0 0 44px!important')&&html.includes('#app.shell>.sidebar>.brand-home small{display:none!important}'),'mockup 390 topbar no clip 44px');
+assert.ok(!html.includes('.directory-card-actions .btn:last-child:nth-child(odd)'),'mockup partner card odd span removed');
+assert.ok(html.includes("btn small${isPrimarySuperAdmin()?'':' span-2'}\" data-directory-kind"),'mockup Edit spans when no Delete');
+assert.ok(html.includes('#taskMineOnly,#taskOverdueOnly,#taskTodayOnly')&&html.includes('.filter-toolbar>label.sub{display:inline-flex'),'mockup task filter checkboxes');
+for (const s of ["'Updated':'آخر تحديث'","'No partner':'لا يوجد شريك'","'No companions':'لا يوجد مرافقون'","'doctor':'طبيب'","'center':'مركز طبي'","'supplier':'مورد'","'driver':'سائق'","'Add partner directory entry':'إضافة شريك إلى الدليل'","'Edit partner directory entry':'تعديل شريك في الدليل'","'Connection problem':'مشكلة في الاتصال'",'/^Last used: (.+)$/','/^Overdue · (\\d+)$/','/^Pending review · (\\d+)$/','/^(\\d+) matching costs$/','/^(\\d+) of (\\d+) loaded entries$/','arrowMatch','Sort by ']) assert.ok(html.includes(s),'arabic '+s);
+assert.ok(html.includes("localStorage.getItem('carebridgeLang')==='ar'")&&html.includes('مشكلة في الاتصال'),'arabic connection guard');
+assert.ok(!html.includes('savePatientDraft')&&!html.includes('loadPatientDraft')&&html.includes('clearLegacyPatientDrafts'),'mockup single generic draft');
+assert.ok(html.includes("doctor:'Doctor',center:'Medical center',supplier:'Supplier',driver:'Driver'")&&html.includes('<option value="supplier">Supplier</option>'),'mockup activity partner types');
+assert.ok(html.includes("String(l.recordId)===String(id)&&l.recordType==={doctors:'doctor'"),'mockup partner own activity');
+assert.ok(html.includes("_normName=v=>String(v||'').normalize('NFKC')"),'mockup duplicate whitespace');
+assert.ok(html.includes('transportRouteHtml(task)')&&html.includes('transportRouteHtml(x)'),'mockup transport route');
+assert.ok(!html.includes('Quick assign')&&!html.includes('impRatingHtml'),'mockup no quick assign / rating');
+// phase5Translate behavior: extract dict+patterns+fn and run
+{
+  const start=html.indexOf('const PHASE5_AR='); const end=html.indexOf('function phase5FriendlyError');
+  assert.ok(start>0&&end>start,'phase5 block found');
+  const ctx={arabicDigits:s=>String(s).replace(/[0-9]/g,d=>'٠١٢٣٤٥٦٧٨٩'[d])}; vm.createContext(ctx);
+  vm.runInContext(html.slice(start,end)+";globalThis.__t=phase5Translate;",ctx);
+  const tr=s=>ctx.__t(s,'ar');
+  assert.ok(tr('Updated').includes('آخر تحديث'),'tr Updated: '+tr('Updated'));
+  assert.ok(tr('Updated ▲').includes('آخر تحديث')&&tr('Updated ▲').includes('▲'),'tr sort arrow: '+tr('Updated ▲'));
+  assert.ok(tr('Last used: Never used').includes('آخر استخدام'),'tr last used');
+  assert.ok(tr('Overdue · 3').includes('متأخر'),'tr overdue n: '+tr('Overdue · 3'));
+  assert.ok(tr('Pending review · 2').includes('بانتظار المراجعة'),'tr pending n');
+  assert.ok(tr('5 matching costs').includes('تكلفة مطابقة'),'tr matching costs');
+  assert.ok(tr('No partner').includes('لا يوجد شريك'),'tr no partner');
+  assert.ok(tr('No companions').includes('لا يوجد مرافقون'),'tr no companions');
+  assert.ok(tr('7 of 22 loaded entries').includes('سجل محمل'),'tr loaded entries: '+tr('7 of 22 loaded entries'));
+  assert.equal(tr('doctor'),'طبيب'); assert.equal(tr('center'),'مركز طبي');
+  assert.equal(tr('supplier'),'مورد'); assert.equal(tr('driver'),'سائق');
+  assert.ok(tr('Add partner directory entry').includes('إضافة شريك'),'tr add partner entry');
+  assert.ok(tr('Edit partner directory entry').includes('تعديل شريك'),'tr edit partner entry');
+  assert.equal(tr('Connection problem'),'مشكلة في الاتصال');
+}
+console.log('ANTIGRAVITY FULL-TEST FIX TESTS PASSED');

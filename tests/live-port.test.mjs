@@ -29,3 +29,22 @@ assert(!live.includes('impRatingHtml')&&!live.includes('No rating')&&live.includ
 console.log('RATING REMOVED TESTS PASSED');
 assert(live.includes('data-connection-retry')&&live.includes("typeof firebase==='undefined'"),'live firebase load guard');
 console.log('CONNECTION GUARD TESTS PASSED');
+// Antigravity full-test fixes (2027-01-01)
+assert(live.includes("area.dir='ltr'")&&!live.includes("area.dir=ar?"),'live print dir ltr, no undefined ar');
+assert(!/data-lang-toggle/.test(live)&&!/[؀-ۿ]/.test(live),'live still English-only');
+assert(!live.includes('@media (max-width: 680px) {\n    display: none !important;'),'live orphan CSS removed');
+assert(live.includes('#content .table-wrap td .task-actions .btn')&&live.includes('#content .table-wrap td .row-actions-grid .btn'),'row action wrap specificity');
+assert(live.includes('function resetModalSubmit()')&&live.includes('function showValidationToast(message)')&&live.includes("showValidationToast(!o.purpose.trim()?'Purpose is required.'"),'submit lock reset on validation');
+assert(!live.includes("showToast(!o.purpose.trim()?'Purpose is required.'"),'no trapped showToast validation');
+assert(live.includes('@media(max-width:430px)')&&live.includes('#app.shell>.main>.topbar .user-badge{display:none!important}')&&live.includes('min-height:44px!important;padding:6px 8px!important;white-space:nowrap'),'mobile topbar no clip 44px');
+assert(!live.includes('.directory-card-actions .btn:last-child:nth-child(odd)'),'partner card odd span removed');
+assert(live.includes("btn small${isPrimarySuperAdmin()?'':' span-2'}\" data-directory-kind"),'Edit spans when no Delete');
+assert(live.includes('#taskMineOnly,#taskOverdueOnly,#taskTodayOnly')&&live.includes('.filter-toolbar>label.sub{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}'),'task filter checkboxes');
+assert(!live.includes('savePatientDraft')&&!live.includes('loadPatientDraft')&&!live.includes('patientDraftKey')&&live.includes('clearLegacyPatientDrafts'),'single generic draft, legacy cleared');
+assert(live.includes("doctor:'Doctor',center:'Medical center',supplier:'Supplier',driver:'Driver'")&&live.includes('<option value="doctor">Doctor</option>')&&live.includes('<option value="driver">Driver</option>'),'activity partner types');
+assert(live.includes("String(l.recordId)===String(id)&&l.recordType==={doctors:'doctor'"),'partner own activity logs');
+assert(live.includes("_normName=v=>String(v||'').normalize('NFKC').trim().replace(/\\s+/g,' ')"),'duplicate guard collapses whitespace');
+assert(live.includes('transportRouteHtml(task)')&&live.includes('transportRouteHtml(x)'),'transport route in update modal + requests row');
+assert((rules.match(/allow get, list: if canViewPatients\(\) \|\| canManageDirectory\(\);/g)||[]).length===4,'directory read for manageDirectory');
+assert(!live.includes('Quick assign')&&!live.includes('impRatingHtml'),'no quick assign / rating re-added');
+console.log('ANTIGRAVITY FULL-TEST FIX TESTS PASSED');
