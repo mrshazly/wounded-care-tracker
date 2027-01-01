@@ -303,7 +303,7 @@ console.log('ROUND3 RECOMMENDATION TESTS PASSED');
 
 // Antigravity Option A row actions (mockup only)
 for (const needle of ['row-actions-grid','patient-name-link','costs-center-status','reject-soft',
-                      "cols:[8,14,20,9,5,7,11,10,16]",
+                      "cols:[9,12,15,10,9,8,10,11,16]",
                       "'Date','Patient','Purpose','Amount','Currency','Evidence','Status','Added by','Actions'",
                       'background:#15786f!important','background:#177c70!important',
                       'data-partner-open-patient','directory-actions row-actions-grid',
@@ -316,5 +316,8 @@ assert.ok(!html.includes("approval!=='approved'?recordStatusPillHtml(approval===
 console.log('OPTION A TESTS PASSED');
 
 // Narrow table fit: actions never clipped (mockup only)
-for (const needle of ['narrowTableFitFix','overflow-x:hidden!important','table-layout:fixed!important','cols:[15,11,11,10,11,18,24]','cols:[23,13,14,12,14,24]']) assert.ok(html.includes(needle), 'narrow fit '+needle);
+for (const needle of ['narrowTableFitFix v2','@media(min-width:769px)','@media(min-width:1024px){.table-wrap{overflow-x:hidden}}','table-layout:fixed!important','cols:[17,12,12,11,11,15,22]','cols:[23,13,14,12,14,24]','cols:[18,14,12,13,14,11,18]','cols:[12,14,9,13,36,16]','cols:[15,11,17,39,18]','cols:[24,34,24,18]','cols:[16,24,14,10,14,22]','cols:[20,32,14,12,22]','subCols=[18,13,13,11,13,12,20]','subCols=[34,18,16,32]','subCols=[24,14,42,20]','subCols=[18,11,14,14,11,18,14]']) assert.ok(html.includes(needle), 'narrow fit '+needle);
+assert.ok(!html.includes('cols:[8,14,20,9,5,7,11,10,16]'), 'currency column widened from 5%');
+assert.ok(!html.includes('.table-wrap{overflow-x:hidden!important}'), 'no blanket overflow-x hidden mask');
 console.log('NARROW TABLE FIT TESTS PASSED');
+console.log('ANTIGRAVITY CAVEAT TESTS PASSED');
