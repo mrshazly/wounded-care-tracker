@@ -192,6 +192,22 @@ assert.ok(!afterReset.docs.some(d => d.data().title === 'Demo task'), 'reset dro
     assert.ok(html.includes(needle), `partner workflow includes ${needle}`);
   }
   assert.ok(!html.includes("false,doctors") && !html.includes("false,centers"), "request form clean");
+  for (const needle of ['partnerNameLinkHtml','فتح سجل الشريك',
+                        "partnerNameLinkHtml('doctors',x.doctorId,x.doctorName)",
+                        "partnerNameLinkHtml('centers',x.centerId,x.centerName)"]) {
+    assert.ok(html.includes(needle), `medical service partner link includes ${needle}`);
+  }
+  assert.equal((html.match(/partnerNameLinkHtml\('doctors',x\.doctorId,x\.doctorName\)/g)||[]).length, 2, 'doctor linked in overview + services');
+  assert.equal((html.match(/partnerNameLinkHtml\('centers',x\.centerId,x\.centerName\)/g)||[]).length, 2, 'center linked in overview + services');
+  assert.ok(!html.includes('Notes / Drive status'), 'medical service detail clutter removed');
+  for (const needle of ['teamNameLinkHtml','caseManagerLinkHtml','data-team-member-row','فتح عضو الفريق',
+                        "partnerNameLinkHtml(kind,x.id,x.name)","partnerNameLinkHtml('doctors',x.id,x.name)",
+                        "partnerNameLinkHtml('centers',x.id,x.name)"]) {
+    assert.ok(html.includes(needle), `name-link audit includes ${needle}`);
+  }
+  assert.equal((html.match(/caseManagerLinkHtml\(p\)/g)||[]).length, 4, 'case manager linked directory/card/header/overview');
+  assert.ok(!html.includes('>View record</button>'), 'directory View record clutter removed, name is the link');
+  assert.ok(!html.includes('directory-card-meta'), 'directory card detail clutter removed');
 }
 
 await auth.signOut();
