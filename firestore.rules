@@ -109,7 +109,11 @@ service cloud.firestore {
 
     function canApproveCosts() { return isAdmin() || isManager() || permission('approveCosts'); }
     function canReviewTasks() { return isAdmin() || isManager() || permission('reviewTasks') || permission('manageTasks'); }
-    function validApprovalCreate() { return !('approvalStatus' in request.resource.data) || (canApproveCosts() ? request.resource.data.approvalStatus == 'approved' : request.resource.data.approvalStatus in ['pending','pending_approval']); }
+    function validApprovalCreate() { return !('approvalStatus' in request.resource.data) || request.resource.data.approvalStatus in ['pending','pending_approval'] || (canApproveCosts() && request.resource.data.approvalStatus == 'approved' && !('partnerId' in request.resource.data && request.resource.data.partnerId is string && request.resource.data.partnerId.size() > 0)); }
+    function validPartnerDirectory(kind) { return (!('rating' in request.resource.data) || request.resource.data.rating == '' || request.resource.data.rating == null || request.resource.data.rating in [1,2,3,4,5,'1','2','3','4','5']) && (kind != 'suppliers' || !('services' in request.resource.data) || request.resource.data.services in ['Medical supplies','Prosthetics','Equipment','Pharmacy','']) && (kind != 'drivers' || ((!('services' in request.resource.data) || request.resource.data.services in ['Sedan','SUV','Van','Ambulance','']) && (!('wheelchairAccessible' in request.resource.data) || request.resource.data.wheelchairAccessible in ['yes','no',true,false]))); }
+    function isPartnerTaskData(data) { return data.get('assignmentType','') == 'partner' || (data.get('partnerId','') is string && data.get('partnerId','').size() > 0); }
+    function validPartnerTaskCreate() { return !isPartnerTaskData(request.resource.data) || (request.resource.data.get('status','') == 'Assigned' && request.resource.data.get('partnerType','') in ['doctors','centers','suppliers','drivers'] && request.resource.data.get('partnerId','') is string && request.resource.data.partnerId.size() > 0 && (request.resource.data.partnerType != 'drivers' || (request.resource.data.get('transportFrom','') is string && request.resource.data.transportFrom.size() > 0 && request.resource.data.get('transportTo','') is string && request.resource.data.transportTo.size() > 0))); }
+    function validPartnerTaskUpdate() { let from = resource.data.get('status','Assigned'); let to = request.resource.data.get('status', from); return !isPartnerTaskData(request.resource.data) || (request.resource.data.get('partnerType','') in ['doctors','centers','suppliers','drivers'] && request.resource.data.get('partnerId','') is string && request.resource.data.partnerId.size() > 0 && (to == from || (from == 'Assigned' && to in ['Confirmed','Cancelled']) || (from == 'Confirmed' && to in ['In Progress','Cancelled']) || (from == 'In Progress' && to in ['Done','Pending review','Cancelled']) || (from == 'Done' && to in ['Pending review','In Progress','Cancelled']) || (from == 'Pending review' && to in ['Completed','Returned']) || (from == 'Returned' && to in ['In Progress','Done','Pending review','Cancelled'])) && (!(to in ['Completed','Returned']) || from == to || canReviewTasks())); }
     function canCreateCareRecords() {
       return permission('editPatients') || permission('manageTasks');
     }
@@ -343,6 +347,8 @@ service cloud.firestore {
     function auditRecordPath(recordType, patientId, recordId) {
       return recordType == 'doctor' ? 'doctors/' + recordId
         : recordType == 'center' ? 'centers/' + recordId
+        : recordType == 'supplier' ? 'suppliers/' + recordId
+        : recordType == 'driver' ? 'drivers/' + recordId
         : recordType == 'patient' ? 'patients/' + recordId
         : 'patients/' + patientId + '/' + auditCollectionName(recordType) + '/' + recordId;
     }
@@ -356,11 +362,11 @@ service cloud.firestore {
     }
 
     match /recordLogs/{logId} {
-      allow get, list: if canViewPatients() && canManagePatientTabRecords();
+      allow get, list: if canViewPatients() && (canManagePatientTabRecords() || permission('viewActivity'));
       allow create: if signedIn()
         && request.auth.token.get('email_verified', false) == true
         && !appAccessRevoked(request.auth.uid)
-        && (canViewPatients()
+        && (canViewPatients() || (request.resource.data.get('recordType','') in ['doctor','center','supplier','driver'] && canManageDirectory())
           || (request.resource.data.get('recordType', '') == 'task'
             && isTaskAssignee(request.resource.data.get('patientId', ''), request.resource.data.get('recordId', ''))))
         && auditMatchesWrite(request.resource.data)
@@ -375,10 +381,10 @@ service cloud.firestore {
         && ((request.resource.data.get('patientId', '') is string
             && request.resource.data.get('patientId', '').size() > 0)
           || (request.resource.data.get('patientId', null) == null
-            && request.resource.data.get('recordType', '') in ['doctor', 'center']
-            && isBootstrapAdmin()))
+            && request.resource.data.get('recordType', '') in ['doctor', 'center', 'supplier', 'driver']
+            && canManageDirectory()))
         && request.resource.data.get('recordType', '') in [
-          'patient', 'task', 'interaction', 'timeline', 'service', 'cost', 'attachment', 'protonLink', 'doctor', 'center'
+          'patient', 'task', 'interaction', 'timeline', 'service', 'cost', 'attachment', 'protonLink', 'doctor', 'center', 'supplier', 'driver'
         ]
         && request.resource.data.get('recordId', '') is string
         && request.resource.data.get('recordId', '').size() > 0
@@ -604,13 +610,13 @@ service cloud.firestore {
         allow get, list: if (canViewPatients()
             && (isTaskAssignee(patientId, taskId) || canEditPatients() || canManageTasks()))
           || (isVolunteer() && resource.data.get('assignedToUid', '') == request.auth.uid);
-        allow create: if request.resource.data.get('status', '') != 'Completed'
+        allow create: if request.resource.data.get('status', '') != 'Completed' && validPartnerTaskCreate()
           && (canEditPatients() || canManageTasks());
-        allow update: if (isTaskAssignee(patientId, taskId) && assigneeTaskUpdate())
-          || ((canEditPatients() || canManageTasks())
+        allow update: if validPartnerTaskUpdate() && ((isTaskAssignee(patientId, taskId) && assigneeTaskUpdate())
+          || ((canEditPatients() || canManageTasks() || canReviewTasks() || canApproveCosts())
             && (request.resource.data.get('status', '') != 'Completed'
               || resource.data.get('status', '') == 'Completed'
-              || hasConfirmedTaskCompletion()));
+              || hasConfirmedTaskCompletion())));
         allow delete: if canManagePatientTabRecords();
       }
 
@@ -652,15 +658,27 @@ service cloud.firestore {
 
     match /doctors/{doctorId} {
       allow get, list: if canViewPatients();
-      allow create, update: if canManageDirectory() && validEnhancementFields();
+      allow create, update: if canManageDirectory() && validEnhancementFields() && validPartnerDirectory('doctors');
       // Delete is AppCreator (primary Super Admin) only — no member/manager/staff.
       allow delete: if isBootstrapAdmin();
     }
 
     match /centers/{centerId} {
       allow get, list: if canViewPatients();
-      allow create, update: if canManageDirectory() && validEnhancementFields();
+      allow create, update: if canManageDirectory() && validEnhancementFields() && validPartnerDirectory('centers');
       // Delete is AppCreator (primary Super Admin) only — no member/manager/staff.
+      allow delete: if isBootstrapAdmin();
+    }
+
+    match /suppliers/{supplierId} {
+      allow get, list: if canViewPatients();
+      allow create, update: if canManageDirectory() && validEnhancementFields() && validPartnerDirectory('suppliers');
+      allow delete: if isBootstrapAdmin();
+    }
+
+    match /drivers/{driverId} {
+      allow get, list: if canViewPatients();
+      allow create, update: if canManageDirectory() && validEnhancementFields() && validPartnerDirectory('drivers');
       allow delete: if isBootstrapAdmin();
     }
 
@@ -768,8 +786,7 @@ service cloud.firestore {
       // summary can use a date-filtered collection-group query instead of
       // reading every patient's tasks. The extra branch depends only on
       // the requester, never on document fields.
-      allow get, list: if isAssignedTaskResource()
-        || (canViewPatients() && (canEditPatients() || canManageTasks()));
+      allow get, list: if isAssignedTaskResource() || canViewPatients();
       allow update: if isAssignedTaskResource() && assigneeTaskUpdate();
     }
 
