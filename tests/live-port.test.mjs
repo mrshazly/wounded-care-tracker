@@ -27,3 +27,5 @@ assert.equal((live.match(/partner-badge-doctors\{background:#ffffff/g)||[]).leng
 console.log('PARTNER BADGE HEADER TESTS PASSED');
 assert(!live.includes('impRatingHtml')&&!live.includes('No rating')&&live.includes('Last used'),'live rating removed last used kept');
 console.log('RATING REMOVED TESTS PASSED');
+assert(live.includes('data-connection-retry')&&live.includes("typeof firebase==='undefined'"),'live firebase load guard');
+console.log('CONNECTION GUARD TESTS PASSED');

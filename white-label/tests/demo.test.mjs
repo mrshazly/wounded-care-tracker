@@ -343,3 +343,5 @@ for (const s of ['setupFormDraft','wfhFormDraft:','تمت استعادة الم�
 console.log('FORM DRAFT TESTS PASSED');
 assert.ok(html.includes('compact-actions-v2')&&html.includes('min-height:28px!important'),'compact actions');
 console.log('COMPACT ACTIONS TESTS PASSED');
+assert.ok(html.includes('data-connection-retry')&&html.includes("typeof firebase==='undefined'"),'mockup firebase load guard');
+console.log('CONNECTION GUARD TESTS PASSED');
