@@ -413,6 +413,15 @@ service cloud.firestore {
         && (!('googleLocationUrl' in request.resource.data)
           || (request.resource.data.googleLocationUrl is string
             && request.resource.data.googleLocationUrl.size() <= 2048))
+        && (!('caseManagerId' in request.resource.data)
+          || (request.resource.data.caseManagerId is string
+            && request.resource.data.caseManagerId.size() <= 128))
+        && (!('caseManagerName' in request.resource.data)
+          || (request.resource.data.caseManagerName is string
+            && request.resource.data.caseManagerName.size() <= 200))
+        && (!('caseManagerRole' in request.resource.data)
+          || request.resource.data.caseManagerRole in
+            ['', 'staff', 'manager', 'volunteer', 'admin'])
         && (!('diagnosis' in request.resource.data)
           || request.resource.data.diagnosis is string)
         && (!('recommendation' in request.resource.data)
@@ -454,6 +463,28 @@ service cloud.firestore {
             && (request.resource.data.companions.size() <= 17 || validCompanionRelation(request.resource.data.companions[17]))
             && (request.resource.data.companions.size() <= 18 || validCompanionRelation(request.resource.data.companions[18]))
             && (request.resource.data.companions.size() <= 19 || validCompanionRelation(request.resource.data.companions[19]))));
+    }
+
+    // Case manager is assigned from Settings Team members. Empty id means
+    // Unassigned (name/role must then be empty). A newly chosen id must be
+    // an existing teamDirectory member; an unchanged id is grandfathered so
+    // archiving/editing still works if that member was later removed.
+    // Changing it rides on patient create (addPatients) / update
+    // (editPatients) below, so volunteers can never set or see it.
+    function validCaseManagerCreate() {
+      let id = request.resource.data.get('caseManagerId', '');
+      return id is string && (
+        (id == ''
+          && request.resource.data.get('caseManagerName', '') == ''
+          && request.resource.data.get('caseManagerRole', '') == '')
+        || (id != ''
+          && exists(/databases/$(database)/documents/teamDirectory/$(id))));
+    }
+
+    function validCaseManagerUpdate() {
+      return request.resource.data.get('caseManagerId', '')
+          == resource.data.get('caseManagerId', '')
+        || validCaseManagerCreate();
     }
 
     function validInjuryTypeCreate() {
@@ -519,8 +550,8 @@ service cloud.firestore {
 
     match /patients/{patientId} {
       allow get, list: if canViewPatients();
-      allow create: if canAddPatients() && validEnhancementFields() && validInjuryTypeCreate();
-      allow update: if canEditPatients() && validEnhancementFields() && validInjuryTypeUpdate()
+      allow create: if canAddPatients() && validEnhancementFields() && validInjuryTypeCreate() && validCaseManagerCreate();
+      allow update: if canEditPatients() && validEnhancementFields() && validInjuryTypeUpdate() && validCaseManagerUpdate()
         && (request.resource.data.get('archived', false) == resource.data.get('archived', false) || isAdmin() || isManager() || permission('archivePatients'));
       allow delete: if canDeletePatients();
 

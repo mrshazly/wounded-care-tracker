@@ -48,6 +48,14 @@ assert.equal((await db.collection('centers').get()).size, 2, '2 fake centers');
 const p1 = await db.collection('patients').doc('26001').get();
 assert.ok(p1.exists && p1.data().patientName.includes('(demo)'));
 assert.ok(p1.data().createdAt.toDate() instanceof Date, 'timestamps revive toDate()');
+// case manager seed: assigned from team members, others Unassigned (empty)
+assert.equal(p1.data().caseManagerId, 'demo-nurse', 'case manager id seeded');
+assert.equal(p1.data().caseManagerName, 'Sara Nasser (demo)', 'case manager name seeded');
+assert.equal(p1.data().caseManagerRole, 'manager', 'case manager role seeded');
+const p3 = await db.collection('patients').doc('26003').get();
+assert.equal(p3.data().caseManagerId, '', 'unassigned patient has empty case manager');
+assert.ok(html.includes('Case manager') && html.includes('مدير الحالة'), 'case manager label EN + AR mockup');
+assert.ok(html.includes('patientCaseManagerFilter'), 'case manager filter present');
 const tasks = await db.collection('patients').doc('26001').collection('tasks').get();
 assert.equal(tasks.size, 2, 'seed tasks');
 assert.ok(tasks.docs[0].data().dueAt.toDate() instanceof Date, 'task dueAt toDate()');
