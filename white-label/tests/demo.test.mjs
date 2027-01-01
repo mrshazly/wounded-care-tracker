@@ -383,3 +383,9 @@ assert.ok(!html.includes('Quick assign')&&!html.includes('impRatingHtml'),'mocku
   assert.equal(tr('Connection problem'),'مشكلة في الاتصال');
 }
 console.log('ANTIGRAVITY FULL-TEST FIX TESTS PASSED');
+// Live full-test auth fixes mirrored mockup (2027-01-02)
+assert.ok(html.includes("if(isManager()&&!Object.keys(perms).length)"),'mockup manager flags');
+assert.ok(html.includes('forgotPassword')&&html.includes('sendPasswordResetEmail'),'mockup forgot password');
+assert.ok(html.includes("wfhFormDraft:'+(state.user?.uid"),'mockup drafts uid');
+assert.ok(html.includes('completeForcedPasswordChange'),'mockup forced password');
+console.log('MOCKUP AUTH FIX TESTS PASSED');

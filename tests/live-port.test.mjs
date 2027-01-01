@@ -48,3 +48,19 @@ assert(live.includes('transportRouteHtml(task)')&&live.includes('transportRouteH
 assert((rules.match(/allow get, list: if canViewPatients\(\) \|\| canManageDirectory\(\);/g)||[]).length===4,'directory read for manageDirectory');
 assert(!live.includes('Quick assign')&&!live.includes('impRatingHtml'),'no quick assign / rating re-added');
 console.log('ANTIGRAVITY FULL-TEST FIX TESTS PASSED');
+// Live full-test auth fixes (2027-01-02)
+assert(live.includes("if(isManager()&&!Object.keys(perms).length)"),'manager flags take effect');
+assert(!live.includes("can('reviewTasks')||can('manageTasks')"),'manageTasks no longer reviews');
+assert(live.includes('forgotPassword')&&live.includes('sendPasswordResetEmail'),'forgot password');
+assert(live.includes('rememberMe')&&live.includes('Persistence.SESSION'),'remember me choice');
+assert(live.includes("wfhFormDraft:'+(state.user?.uid"),'drafts keyed by uid');
+assert(live.includes("k.startsWith('wfhFormDraft:')"),'drafts purged sign-out');
+assert(live.includes('completeForcedPasswordChange'),'forced password callable');
+assert(live.includes('mustChangePassword:true'),'temp password forced');
+assert(live.includes('expiresAt:new Date'),'invite expiry');
+assert(rules.includes("request.resource.data.get('approvalStatus','') in ['pending','pending_approval']"),'approvalStatus required');
+assert(rules.includes("wasPartner && isPartner"),'partner lifecycle old-doc check');
+assert(!rules.includes("'reviewedBy', 'reviewedAt'])\n        && (!isVolunteer()"),'assignee cannot write reviewed');
+assert(rules.includes('function canDeletePatients() {\n      return isBootstrapAdmin();'),'patient delete AppCreator only');
+assert(!rules.includes("profileRole() == 'admin'"),'legacy admin no blanket');
+console.log('LIVE FULL-TEST AUTH FIX TESTS PASSED');

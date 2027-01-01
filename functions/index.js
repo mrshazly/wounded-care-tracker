@@ -9,12 +9,12 @@ const db = getFirestore();
 const auth = getAuth();
 const REGION = 'us-central1';
 const BOOTSTRAP_ADMIN_EMAIL = String(process.env.BOOTSTRAP_ADMIN_EMAIL || 'captintito22@gmail.com').trim().toLowerCase();
-const PERMISSIONS = ['viewPatients', 'editPatients', 'manageUsers', 'viewReports', 'manageSettings'];
+const PERMISSIONS = ['viewPatients','addPatients','editPatients','manageTasks','manageDirectory','viewReports','manageSettings','approveCosts','reviewTasks','manageUsers'];
 const ALL_PERMISSIONS = Object.fromEntries(PERMISSIONS.map(key => [key, true]));
 const BUCKET_NAME = 'wfh-wounds.firebasestorage.app';
 
 function requireUser(request) {
-  if (!request.auth) throw new HttpsError('unauthenticated', 'يجب تسجيل الدخول أولًا.');
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Sign in first.');
   return request.auth;
 }
 function hasPermission(authContext, permission) {
@@ -23,12 +23,12 @@ function hasPermission(authContext, permission) {
 }
 function requirePermission(request, permission) {
   const caller = requireUser(request);
-  if (!hasPermission(caller, permission)) throw new HttpsError('permission-denied', 'لا تملك الصلاحية المطلوبة.');
+  if (!hasPermission(caller, permission)) throw new HttpsError('permission-denied', 'You do not have the required permission.');
   return caller;
 }
 function validatePermissions(value) {
   if (!Array.isArray(value) || value.some(item => !PERMISSIONS.includes(item))) {
-    throw new HttpsError('invalid-argument', 'قائمة الصلاحيات غير صحيحة.');
+    throw new HttpsError('invalid-argument', 'Invalid permission list.');
   }
   const unique = [...new Set(value)];
   if (!unique.includes('viewPatients')) unique.push('viewPatients');
@@ -39,7 +39,7 @@ function requireSuperAdmin(request) {
   const caller = requireUser(request);
   const email = String(caller.token.email || '').trim().toLowerCase();
   if (!BOOTSTRAP_ADMIN_EMAIL || email !== BOOTSTRAP_ADMIN_EMAIL
-      || caller.token.email_verified !== true || caller.token.role !== 'admin') {
+      || caller.token.email_verified !== true || caller.token.mustChangePassword === true) {
     throw new HttpsError('permission-denied', 'Only the verified primary administrator may manage staff accounts.');
   }
   return caller;
@@ -57,17 +57,17 @@ exports.initializeAdmin = onCall({ region: REGION }, async request => {
   const caller = requireUser(request);
   const email = String(caller.token.email || '').trim().toLowerCase();
   if (!BOOTSTRAP_ADMIN_EMAIL || email !== BOOTSTRAP_ADMIN_EMAIL) {
-    throw new HttpsError('permission-denied', 'هذا البريد غير مخوّل لتهيئة الأدمن الأول.');
+    throw new HttpsError('permission-denied', 'This email is not authorized to initialize the primary administrator.');
   }
   if (caller.token.email_verified !== true) {
-    throw new HttpsError('failed-precondition', 'تحقق من البريد الإلكتروني أولًا ثم أعد تسجيل الدخول.');
+    throw new HttpsError('failed-precondition', 'Verify your email first, then sign in again.');
   }
 
   const lockRef = db.doc('system/bootstrap');
   await db.runTransaction(async tx => {
     const lock = await tx.get(lockRef);
     if (lock.exists && lock.get('adminUid') !== caller.uid) {
-      throw new HttpsError('already-exists', 'تم تهيئة الأدمن الأول مسبقًا.');
+      throw new HttpsError('already-exists', 'The primary administrator has already been initialized.');
     }
     if (!lock.exists) tx.create(lockRef, { adminUid: caller.uid, email, createdAt: FieldValue.serverTimestamp() });
   });
@@ -230,25 +230,35 @@ exports.updateStaffAccount = onCall({ region: REGION }, async request => {
 exports.completeForcedPasswordChange = onCall({ region: REGION }, async request => {
   const caller = requireUser(request);
   const password = String(request.data?.newPassword || '');
-  if (password.length < 12) throw new HttpsError('invalid-argument', 'كلمة المرور الجديدة يجب أن تكون 12 حرفًا على الأقل.');
+  if (password && password.length < 12) throw new HttpsError('invalid-argument', 'New password must be at least 12 characters.');
   const user = await auth.getUser(caller.uid);
-  if (user.customClaims?.mustChangePassword !== true) throw new HttpsError('failed-precondition', 'لا يوجد تغيير كلمة مرور معلّق لهذا الحساب.');
-  // Change the password with Admin SDK before clearing the server-enforced access lock.
-  await auth.updateUser(caller.uid, { password });
+  const profileRef = db.doc(`userAccess/${caller.uid}`);
+  const profile = await profileRef.get();
+  if (user.customClaims?.mustChangePassword !== true && profile.get('mustChangePassword') !== true) throw new HttpsError('failed-precondition', 'No forced password change is pending for this account.');
+  if (password) await auth.updateUser(caller.uid, { password });
   await auth.setCustomUserClaims(caller.uid, { ...(user.customClaims || {}), mustChangePassword: false });
+  if (profile.exists) await profileRef.update({ mustChangePassword: false, updatedAt: FieldValue.serverTimestamp(), updatedBy: caller.uid });
   return { ok: true };
 });
 
 exports.getInvoiceUrl = onCall({ region: REGION }, async request => {
-  requirePermission(request, 'viewPatients');
+  const caller = requireUser(request);
+  if (caller.token.mustChangePassword === true || caller.token.email_verified !== true) throw new HttpsError('permission-denied', 'You do not have the required permission.');
+  const isBootstrap = String(caller.token.email || '').trim().toLowerCase() === BOOTSTRAP_ADMIN_EMAIL;
+  if (!isBootstrap) {
+    const profile = await db.doc(`userAccess/${caller.uid}`).get();
+    if (!profile.exists || profile.get('active') !== true || profile.get('mustChangePassword') === true || profile.get('permissions')?.viewPatients !== true) {
+      throw new HttpsError('permission-denied', 'You do not have the required permission.');
+    }
+  }
   const path = String(request.data?.path || '');
   if (!path.startsWith('patient-invoices/') || path.includes('..') || path.split('/').length !== 4) {
-    throw new HttpsError('invalid-argument', 'مسار الفاتورة غير صحيح.');
+    throw new HttpsError('invalid-argument', 'Invalid invoice path.');
   }
   const bucket = getStorage().bucket(BUCKET_NAME);
   const file = bucket.file(path);
   const [exists] = await file.exists();
-  if (!exists) throw new HttpsError('not-found', 'ملف الفاتورة غير موجود.');
+  if (!exists) throw new HttpsError('not-found', 'Invoice file not found.');
   const [url] = await file.getSignedUrl({ action: 'read', expires: Date.now() + 2 * 60 * 1000 });
   return { url };
 });
