@@ -274,5 +274,29 @@ console.log('ALL DEMO TESTS PASSED');
 console.log('COSTS CENTER TESTS PASSED');
 
 // top improvements mockup
-for(const x of ['Today dashboard','Case manager workload','WhatsApp message','impSuggestedPartner','recurrence','Cost insights','Unpaid supplier balance','data-quick-assign','data-duplicate-task','Print / share summary','لوحة اليوم','عبء مديري الحالات']) assert.ok(html.includes(x), 'improvement '+x);
+for(const x of ['Today dashboard','Case manager workload','WhatsApp message','impSuggestedPartner','recurrence','Cost insights','Pending supplier approvals','data-quick-assign','data-duplicate-task','Print / share summary','لوحة اليوم','عبء مديري الحالات']) assert.ok(html.includes(x), 'improvement '+x);
 assert.ok(layerSrc.includes('rating: 5'), 'partner ratings seeded');
+
+// Antigravity round-3 P1/P2 recommendations (mockup only)
+for (const needle of ['impDueTask','impEnsureTodayTasks','impAllTasks','taskTodayOnly','taskServiceTypeFilter',
+                      'Pending supplier approvals','موافقات الموردين المعلقة','workload-details',
+                      'patientDirectoryPanel','patient-directory-highlight','impCopyText',
+                      "state.costCenterApproval='pending';nav('costs')",'All tasks','Loaded tasks',
+                      'carebridgeWeeklySummaryShown','<th>Name</th><th>Amount</th>',
+                      "name==='recurrenceCount'?'min=\"2\" max=\"24\"",
+                      'Choose a follow-up date before repeating this task.',
+                      'Math.min(24,Math.floor(Number(o.recurrenceCount)||4))']) {
+  assert.ok(html.includes(needle), `round3 recommendation includes ${needle}`);
+}
+assert.ok(!html.includes('Unpaid supplier balance'), 'misleading unpaid label renamed');
+assert.ok(!html.includes('dueStripTasks'), 'duplicate due strip removed');
+assert.ok(!html.includes("state.taskSearch=a==='transport'?'Transport':''"), 'transport uses exact filters, not search');
+assert.ok(!html.includes("nav('costs');state.costCenterApproval='pending';setTimeout"), 'approval state set before nav, no double render');
+assert.ok(html.includes("impDueTask(t)&&normalizeRequestType(t.serviceType)==='Transport'"), 'transports today exact type + due semantics');
+assert.ok(html.includes("impDueTask(t)&&impDayKey(t.dueAt)===today"), 'due today excludes Done/Pending review');
+assert.ok(html.includes("db.collectionGroup('tasks').get()"), 'today counts query all tasks at scale');
+assert.ok(html.includes("phase6WeeklyHidden(){try{return localStorage.getItem('carebridgeWeeklySummaryShown')!=='1'}"), 'weekly summary collapsed by default');
+assert.ok(html.includes('<details class="workload-details">'), 'workload collapsible');
+assert.ok(html.includes("area.dir=ar?'rtl':'ltr'") && html.includes("title=ar?'ملخص المريض':'Patient summary'"), 'Arabic print heading + direction');
+assert.ok(html.includes("document.execCommand('copy')"), 'clipboard fallback present');
+console.log('ROUND3 RECOMMENDATION TESTS PASSED');
