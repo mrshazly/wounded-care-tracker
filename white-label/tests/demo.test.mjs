@@ -300,3 +300,17 @@ assert.ok(html.includes('<details class="workload-details">'), 'workload collaps
 assert.ok(html.includes("area.dir=ar?'rtl':'ltr'") && html.includes("title=ar?'ملخص المريض':'Patient summary'"), 'Arabic print heading + direction');
 assert.ok(html.includes("document.execCommand('copy')"), 'clipboard fallback present');
 console.log('ROUND3 RECOMMENDATION TESTS PASSED');
+
+// Antigravity Option A row actions (mockup only)
+for (const needle of ['row-actions-grid','patient-name-link','costs-center-status','reject-soft',
+                      "cols:[8,14,20,9,5,7,11,10,16]",
+                      "'Date','Patient','Purpose','Amount','Currency','Evidence','Status','Added by','Actions'",
+                      'background:#15786f!important','background:#177c70!important',
+                      'data-partner-open-patient','directory-actions row-actions-grid',
+                      'state.costCenterCache=null;closeModal()',
+                      "if(recordType==='cost')state.costCenterCache=null"]) {
+  assert.ok(html.includes(needle), `option A includes ${needle}`);
+}
+assert.ok(!html.includes('>Open patient</button>'), 'no Open patient button anywhere');
+assert.ok(!html.includes("approval!=='approved'?recordStatusPillHtml(approval==='pending'?'Pending approval':'Rejected')"), 'status pill not mixed into Actions');
+console.log('OPTION A TESTS PASSED');
