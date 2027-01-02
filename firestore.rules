@@ -223,8 +223,9 @@ service cloud.firestore {
     function isTaskAssignee(patientId, taskId) {
       return patientId is string && patientId.size() > 0
         && taskId is string && taskId.size() > 0
+        && (resource.data.get('assignedToUid', '') == request.auth.uid
+          || (resource.data.get('partnerId', '') is string && resource.data.get('partnerId', '').size() > 0))
         && profileActive()
-        && exists(/databases/$(database)/documents/patients/$(patientId)/tasks/$(taskId))
         && taskAssigneeMatches(patientId, taskId,
           get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data);
     }
@@ -240,7 +241,9 @@ service cloud.firestore {
     }
 
     function isAssignedTaskResource() {
-      return profileActive() && assignedTaskProfileMatches(
+      return (resource.data.get('assignedToUid', '') == request.auth.uid
+          || (resource.data.get('partnerId', '') is string && resource.data.get('partnerId', '').size() > 0))
+        && profileActive() && assignedTaskProfileMatches(
         get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data);
     }
 
@@ -290,18 +293,18 @@ service cloud.firestore {
     function assigneeTaskUpdate() {
       // Callers have already established an active profile (isTaskAssignee
       // or isAssignedTaskResource), so the role read here is safe.
-      return (get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('role', '') == 'partner'
-          && partnerTaskSelfUpdate())
+      let role = get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('role', '');
+      return (role == 'partner' && partnerTaskSelfUpdate())
         || (request.resource.data.diff(resource.data).affectedKeys()
           .hasOnly(['status', 'contactNotes', 'dueAt', 'updatedAt', 'updatedBy', 'completionConfirmed', 'patientAttendance', 'completionOutcome', 'completedAt', 'completionServiceId', 'completionTimelineId', 'reviewRequestedAt'])
-        && (!isVolunteer() || (
+        && (role != 'volunteer' || (
           request.resource.data.get('status', '') in ['In Progress', 'Waiting for Patient', 'Waiting for Doctor', 'Waiting for Medical Center', 'Appointment rescheduled', 'Pending review']
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'contactNotes', 'updatedAt', 'updatedBy', 'completionConfirmed', 'patientAttendance', 'completionOutcome', 'completedAt', 'reviewRequestedAt'])
           && (request.resource.data.get('status', '') != 'Pending review' || hasConfirmedTaskCompletion())
         ))
         && (request.resource.data.get('status', '') != 'Completed'
           || resource.data.get('status', '') == 'Completed'
-          || (canReviewTasks() && resource.data.get('assignedToUid', '') != request.auth.uid && hasConfirmedTaskCompletion())));
+          || (resource.data.get('assignedToUid', '') != request.auth.uid && hasConfirmedTaskCompletion() && canReviewTasks())));
     }
 
     function isTaskCompletionArtifact(patientId, taskId, artifactId, artifactType) {
@@ -768,12 +771,12 @@ service cloud.firestore {
         allow create: if request.resource.data.get('status', '') != 'Completed' && validPartnerTaskCreate()
           && !request.resource.data.keys().hasAny(['reviewedBy', 'reviewedAt'])
           && canCreateCareRecords();
-        allow update: if validPartnerTaskUpdate() && ((isTaskAssignee(patientId, taskId) && assigneeTaskUpdate())
+        allow update: if isBootstrapAdmin() || (validPartnerTaskUpdate() && ((isTaskAssignee(patientId, taskId) && assigneeTaskUpdate())
           || ((permissionCheck('editPatients', 'manageTasks', 'reviewTasks', 'reviewTasks', false))
             && (request.resource.data.get('status', '') != 'Completed'
               || resource.data.get('status', '') == 'Completed'
-              || (canReviewTasks() && resource.data.get('assignedToUid', '') != request.auth.uid && hasConfirmedTaskCompletion()))
-            && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['reviewedBy','reviewedAt','costStatus','costReportedAt']) || canReviewTasks() || canApproveCosts())));
+              || (resource.data.get('assignedToUid', '') != request.auth.uid && hasConfirmedTaskCompletion() && canReviewTasks()))
+            && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['reviewedBy','reviewedAt','costStatus','costReportedAt']) || canReviewTasks() || canApproveCosts()))));
         allow delete: if isBootstrapAdmin();
       }
 

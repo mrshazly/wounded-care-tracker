@@ -74,10 +74,10 @@ const { doc, setDoc, updateDoc, deleteDoc, getDoc, writeBatch, serverTimestamp }
       });
       await setDoc(doc(db, 'userAccess/manager'), {
         email: 'manager@example.com', role: 'manager', active: true,
-        permissions: { viewPatients: true },
+        permissions: { viewPatients: true, reviewTasks: true },
       });
       await setDoc(doc(db, 'patients/p1/tasks/task-completion'), {
-        title: 'Treatment visit', status: 'In Progress', assignedToUid: 'manager',
+        title: 'Treatment visit', status: 'In Progress', assignedToUid: 'staff-assignee',
       });
     });
 
