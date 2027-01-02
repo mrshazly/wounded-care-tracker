@@ -5,7 +5,7 @@ const { initializeTestEnvironment, assertSucceeds, assertFails } = require('@fir
 const { doc, setDoc, updateDoc, deleteDoc, getDoc, writeBatch, serverTimestamp } = require('firebase/firestore');
 
 (async () => {
-  const html = fs.readFileSync(path.join(__dirname, '..', 'hosting', 'index.html'), 'utf8');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'hosting', 'index.html'), 'utf8') + fs.readFileSync(path.join(__dirname, '..', 'hosting', 'app.css'), 'utf8');
   // hosting/index.html is the deployed source; root index.html is legacy and not mirrored.
   assert.match(html, /reportAttachmentId===id\|\|x\.requestedReportAttachmentId===id/, 'attachment deletion must protect linked service reports');
   assert.match(html, /Notes about service type/, 'Medical Service form must include free-form service notes');
