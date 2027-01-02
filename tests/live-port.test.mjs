@@ -5,9 +5,9 @@ assert(!/[\u0600-\u06FF]/.test(live),'Arabic in live'); assert(!live.includes('d
 for(const s of ['match /suppliers/','match /drivers/','validPartnerTaskCreate','validPartnerTaskUpdate','validApprovalCreate']) assert(rules.includes(s),s);
 console.log('LIVE PORT TESTS PASSED');
 // Partner save permission regression + AppCreator god mode (2027-01-01)
-for (const s of ["documents/suppliers/$(recordId)", "documents/drivers/$(recordId)",
-                 "recordType == 'supplier' ? 'suppliers/' + recordId",
-                 "recordType == 'driver' ? 'drivers/' + recordId",
+for (const s of ["documents/$(collection)/$(recordId)",
+                 "recordType in ['doctor', 'center', 'supplier', 'driver', 'patient']",
+                 "auditCollectionName(recordType) + '/' + recordId",
                  'AppCreator god mode', 'allow read, write: if isBootstrapAdmin();',
                  'isBootstrapAdmin() || auditMatchesWrite']) assert(rules.includes(s), s);
 assert(live.includes("const can=(p)=>{if(isAdmin())return true;"), 'live admin god mode can()');
@@ -45,7 +45,7 @@ assert(live.includes("doctor:'Doctor',center:'Medical center',supplier:'Supplier
 assert(live.includes("String(l.recordId)===String(id)&&l.recordType==={doctors:'doctor'"),'partner own activity logs');
 assert(live.includes("_normName=v=>String(v||'').normalize('NFKC').trim().replace(/\\s+/g,' ')"),'duplicate guard collapses whitespace');
 assert(live.includes('transportRouteHtml(task)')&&live.includes('transportRouteHtml(x)'),'transport route in update modal + requests row');
-assert((rules.match(/allow get, list: if canViewPatients\(\) \|\| canManageDirectory\(\);/g)||[]).length===4,'directory read for manageDirectory');
+assert((rules.match(/allow get, list: if permissionCheck\('viewPatients', 'manageDirectory', 'editDirectory', 'editDirectory', false\);/g)||[]).length===4,'directory read for manageDirectory');
 assert(!live.includes('Quick assign')&&!live.includes('impRatingHtml'),'no quick assign / rating re-added');
 console.log('ANTIGRAVITY FULL-TEST FIX TESTS PASSED');
 // Live full-test auth fixes (2027-01-02)
@@ -90,7 +90,7 @@ console.log('LIVE FULL-TEST AUTH FIX TESTS PASSED');
 assert(rules.includes('function validCostAmountCreate()')&&rules.includes('validCostAmountUpdate()'),'cost amount validated');
 assert(rules.includes("canManagePatientTabRecords() && resource.data.get('approvalStatus', 'approved') in ['pending','pending_approval','rejected']"),'manager tab branch cannot approve/edit approved costs');
 assert(rules.includes("allow get, list: if isBootstrapAdmin() || (isManager() && permission('manageSettings')) || permission('viewActivity');"),'activity read aligns canViewAuditLogs');
-assert(rules.includes("get(/databases/$(database)/documents/teamDirectory/$(id)).data.get('name', '')"),'case manager name matches team directory');
+assert(rules.includes("caseManagerMatchesMember(")&&rules.includes("member.get('name', '')"),'case manager name matches team directory');
 assert(rules.includes("!request.resource.data.keys().hasAny(['reviewedBy', 'reviewedAt'])"),'task create cannot forge review fields');
 assert(!rules.includes('allow get, list: if isAdmin() || isManager()'),'no blanket manager team PII list');
 assert(live.includes("page==='tasks'&&(can('viewPatients')||can('editPatients')||can('manageTasks'))"),'view-only assigned staff can open Tasks');
@@ -123,6 +123,16 @@ console.log('VISUAL AUDIT FIX TESTS PASSED');
 
 // Partner-volunteer role (2027-01-02)
 for (const s2 of ["['partner','Partner']",'partnerLinkFieldHtml','isPartnerUser','isRestrictedTaskUser','Tasks assigned to your partner account','validatePartnerLink']) assert(live.includes(s2),'partner role '+s2);
-for (const s2 of ['function isPartnerUser()','function partnerTaskSelfUpdate()','isPartnerTaskResource()',"profileRole() in ['volunteer', 'partner']"]) assert(rules.includes(s2),'partner rules '+s2);
+for (const s2 of ['function partnerProfileValid(profile)','function partnerTaskSelfUpdate()','isPartnerTaskResource()',"!(role in ['volunteer', 'partner'])"]) assert(rules.includes(s2),'partner rules '+s2);
 assert(!live.includes('Partner does not sign in'),'partner sign-in text updated');
 console.log('PARTNER VOLUNTEER TESTS PASSED');
+
+// Rules expression-budget optimization (2027-01-02): CI emulator hit the
+// 1000-expression cap at attachment create + god-mode wildcard.
+for (const s2 of ['function permissionCheck(nameA, nameB, nameC, nameD, managerOnly)',
+                  'function completedStaffTaskAssignee(patientId, taskId)',
+                  'function profileFieldsActive()',
+                  'completedStaffTaskAssignee(patientId, request.resource.data.get(\'taskId\', \'\'))'])
+  assert(rules.includes(s2), 'rules expression budget ' + s2);
+assert((rules.match(/completedStaffTaskAssignee\(patientId, request\.resource\.data\.get\('taskId', ''\)\)/g)||[]).length===2, 'attachment+cost create use single-eval assignee helper');
+console.log('RULES EXPRESSION BUDGET TESTS PASSED');

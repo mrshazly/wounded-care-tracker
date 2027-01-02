@@ -21,16 +21,25 @@ service cloud.firestore {
       return exists(/databases/$(database)/documents/appAccessRevocations/$(uid));
     }
 
+    // Expression-budget note (2027-01-02): Firestore caps rule evaluation
+    // at 1000 expressions per request, and function calls inline-expand.
+    // The auth helpers below therefore fetch the userAccess profile once
+    // per check (let-bound) instead of re-getting it in every branch.
+    // Semantics are unchanged from the pre-optimization rules.
+    function profileFieldsActive() {
+      let profile = get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data;
+      return profile.get('active', false) == true
+        && profile.get('email', '').lower() == request.auth.token.get('email', '').lower()
+        && profile.get('mustChangePassword', false) != true;
+    }
+
     function profileActive() {
       return signedIn()
         && request.auth.token.get('email_verified', false) == true
         && request.auth.token.get('mustChangePassword', false) != true
         && !appAccessRevoked(request.auth.uid)
         && hasAccessProfile()
-        && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('active', false) == true
-        && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('email', '').lower()
-          == request.auth.token.get('email', '').lower()
-        && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('mustChangePassword', false) != true;
+        && profileFieldsActive();
     }
 
     // Access comes only from the bootstrap Super Admin identity or an active
@@ -53,8 +62,7 @@ service cloud.firestore {
 
     // Manager tab-record edit/close only; deleting tab records is AppCreator-only below.
     function canManagePatientTabRecords() {
-      return isBootstrapAdmin()
-        || (isManager() && (permission('editPatients') || permission('manageTasks')));
+      return permissionCheck('editPatients', 'manageTasks', 'manageTasks', 'manageTasks', true);
     }
 
     function isVolunteer() {
@@ -63,40 +71,60 @@ service cloud.firestore {
 
     // Partner account: volunteer-like privileges linked to one Partner
     // Directory record. Sees/updates only tasks assigned to that partner.
-    function isPartnerUser() {
-      return profileActive() && profileRole() == 'partner'
-        && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('partnerType', '') in ['doctors', 'centers', 'suppliers', 'drivers']
-        && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('partnerId', '') is string
-        && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('partnerId', '').size() > 0;
-    }
-    function profilePartnerType() {
-      return get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('partnerType', '');
-    }
-    function profilePartnerId() {
-      return get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('partnerId', '');
+    function partnerProfileValid(profile) {
+      return profile.get('role', '') == 'partner'
+        && profile.get('partnerType', '') in ['doctors', 'centers', 'suppliers', 'drivers']
+        && profile.get('partnerId', '') is string
+        && profile.get('partnerId', '').size() > 0;
     }
     function isPartnerTaskResource() {
-      return isPartnerUser()
-        && resource.data.get('partnerType', '') == profilePartnerType()
-        && resource.data.get('partnerId', '') == profilePartnerId();
+      return profileActive() && partnerTaskProfileMatches(
+        get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data);
+    }
+    function partnerTaskProfileMatches(profile) {
+      return partnerProfileValid(profile)
+        && resource.data.get('partnerType', '') == profile.get('partnerType', '')
+        && resource.data.get('partnerId', '') == profile.get('partnerId', '');
+    }
+
+    // One evaluation for up to four permission names. Bootstrap admin
+    // always passes; an active manager with an empty permissions map gets
+    // the manager defaults; other active non-volunteer/non-partner roles
+    // need an explicit true flag. managerOnly additionally requires the
+    // manager role (used for patient tab-record management).
+    function permissionCheck(nameA, nameB, nameC, nameD, managerOnly) {
+      let active = profileActive();
+      let profile = active
+        ? get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data
+        : {};
+      let permissions = profile.get('permissions', {});
+      let role = profile.get('role', '');
+      return isBootstrapAdmin()
+        || (active
+          && !(role in ['volunteer', 'partner'])
+          && (!managerOnly || role == 'manager')
+          && ((role == 'manager' && permissions.size() == 0
+              && (nameA in ['viewPatients', 'addPatients', 'editPatients', 'manageTasks',
+                    'manageDirectory', 'viewReports', 'manageSettings', 'approveCosts', 'reviewTasks']
+                || nameB in ['viewPatients', 'addPatients', 'editPatients', 'manageTasks',
+                    'manageDirectory', 'viewReports', 'manageSettings', 'approveCosts', 'reviewTasks']
+                || nameC in ['viewPatients', 'addPatients', 'editPatients', 'manageTasks',
+                    'manageDirectory', 'viewReports', 'manageSettings', 'approveCosts', 'reviewTasks']
+                || nameD in ['viewPatients', 'addPatients', 'editPatients', 'manageTasks',
+                    'manageDirectory', 'viewReports', 'manageSettings', 'approveCosts', 'reviewTasks']))
+            || (permissions is map
+              && (permissions.get(nameA, false) == true
+                || permissions.get(nameB, false) == true
+                || permissions.get(nameC, false) == true
+                || permissions.get(nameD, false) == true))));
     }
 
     function permission(permissionName) {
-      return signedIn()
-        && request.auth.token.get('email_verified', false) == true
-        && (
-          isAdmin()
-          || (isManager()
-            && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('permissions', {}).size() == 0
-            && permissionName in [
-            'viewPatients', 'addPatients', 'editPatients', 'manageTasks',
-            'manageDirectory', 'viewReports', 'manageSettings', 'approveCosts', 'reviewTasks'
-          ])
-          || (hasAccessProfile() && profileActive()
-            && !(profileRole() in ['volunteer', 'partner'])
-            && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('permissions', {}) is map
-            && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.permissions.get(permissionName, false) == true)
-        );
+      return permissionCheck(permissionName, permissionName, permissionName, permissionName, false);
+    }
+
+    function permissionAny(nameA, nameB) {
+      return permissionCheck(nameA, nameB, nameB, nameB, false);
     }
 
     function canViewPatients() {
@@ -112,15 +140,16 @@ service cloud.firestore {
     }
 
     function canCreatePatientProtonLinks() {
-      return isAdmin() || permission('editPatients');
+      return permission('editPatients');
     }
 
     function canAddPatients() {
-      return isAdmin() || (!isVolunteer() && !isPartnerUser() && permission('addPatients'));
+      // permission() already excludes volunteer/partner roles.
+      return permission('addPatients');
     }
 
     function canEditPatients() {
-      return isAdmin() || permission('editPatients');
+      return permission('editPatients');
     }
 
     // Hard-deleting a patient record is AppCreator only.
@@ -128,12 +157,8 @@ service cloud.firestore {
       return isBootstrapAdmin();
     }
 
-    function canManageTasks() {
-      return isAdmin() || permission('manageTasks');
-    }
-
-    function canApproveCosts() { return isAdmin() || permission('approveCosts'); }
-    function canReviewTasks() { return isAdmin() || permission('reviewTasks'); }
+    function canApproveCosts() { return permission('approveCosts'); }
+    function canReviewTasks() { return permission('reviewTasks'); }
     function validApprovalUpdate() {
       return (!('approvalStatus' in resource.data) && !('approvalStatus' in request.resource.data))
         || ('approvalStatus' in request.resource.data
@@ -145,15 +170,15 @@ service cloud.firestore {
     function validPartnerTaskCreate() { return isBootstrapAdmin() || !isPartnerTaskData(request.resource.data) || (request.resource.data.get('status','') == 'Assigned' && request.resource.data.get('partnerType','') in ['doctors','centers','suppliers','drivers'] && request.resource.data.get('partnerId','') is string && request.resource.data.partnerId.size() > 0 && (request.resource.data.partnerType != 'drivers' || (request.resource.data.get('transportFrom','') is string && request.resource.data.transportFrom.size() > 0 && request.resource.data.get('transportTo','') is string && request.resource.data.transportTo.size() > 0))); }
     function validPartnerTaskUpdate() { let from = resource.data.get('status','Assigned'); let to = request.resource.data.get('status', from); let wasPartner = isPartnerTaskData(resource.data); let isPartner = isPartnerTaskData(request.resource.data); return isBootstrapAdmin() || ((!wasPartner && !isPartner) || (wasPartner && isPartner && request.resource.data.get('partnerId','') == resource.data.get('partnerId','') && request.resource.data.get('assignmentType','') == resource.data.get('assignmentType','') && request.resource.data.get('partnerType','') == resource.data.get('partnerType','') && request.resource.data.get('partnerType','') in ['doctors','centers','suppliers','drivers'] && request.resource.data.get('partnerId','') is string && request.resource.data.partnerId.size() > 0 && (to == from || (from == 'Assigned' && to in ['Confirmed','Cancelled']) || (from == 'Confirmed' && to in ['In Progress','Cancelled']) || (from == 'In Progress' && to in ['Done','Pending review','Cancelled']) || (from == 'Done' && to in ['Pending review','Returned','In Progress','Cancelled']) || (from == 'Pending review' && to in ['Completed','Returned']) || (from == 'Returned' && to in ['In Progress','Done','Pending review','Cancelled'])) && (!(to in ['Completed','Returned']) || from == to || (canReviewTasks() && resource.data.get('assignedToUid','') != request.auth.uid)) && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['reviewedBy','reviewedAt']) || canReviewTasks()))); }
     function canCreateCareRecords() {
-      return permission('editPatients') || permission('manageTasks');
+      return permissionAny('editPatients', 'manageTasks');
     }
 
     function canManageDirectory() {
-      return isAdmin() || permission('manageDirectory') || permission('editDirectory');
+      return permissionAny('manageDirectory', 'editDirectory');
     }
 
     function canManageAppSettings() {
-      return permission('manageSettings') || permission('manageUsers');
+      return permissionAny('manageSettings', 'manageUsers');
     }
 
     // Costs are EGP or USD. Legacy/service-request costs may omit currency
@@ -192,22 +217,55 @@ service cloud.firestore {
     // only tasks whose assignedToUid is their own uid.
     function isTaskAssignee(patientId, taskId) {
       return profileActive()
-        && (profileRole() in ['volunteer', 'admin', 'manager']
-          || get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('permissions', {}).get('viewPatients', false) == true)
         && patientId is string && patientId.size() > 0
         && taskId is string && taskId.size() > 0
         && exists(/databases/$(database)/documents/patients/$(patientId)/tasks/$(taskId))
-        && (get(/databases/$(database)/documents/patients/$(patientId)/tasks/$(taskId)).data.get('assignedToUid', '') == request.auth.uid
-          || (isPartnerUser()
-            && get(/databases/$(database)/documents/patients/$(patientId)/tasks/$(taskId)).data.get('partnerType', '') == profilePartnerType()
-            && get(/databases/$(database)/documents/patients/$(patientId)/tasks/$(taskId)).data.get('partnerId', '') == profilePartnerId()));
+        && taskAssigneeMatches(patientId, taskId,
+          get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data);
+    }
+
+    function taskAssigneeMatches(patientId, taskId, profile) {
+      let task = get(/databases/$(database)/documents/patients/$(patientId)/tasks/$(taskId)).data;
+      return (profile.get('role', '') in ['volunteer', 'admin', 'manager']
+          || profile.get('permissions', {}).get('viewPatients', false) == true)
+        && (task.get('assignedToUid', '') == request.auth.uid
+          || (partnerProfileValid(profile)
+            && task.get('partnerType', '') == profile.get('partnerType', '')
+            && task.get('partnerId', '') == profile.get('partnerId', '')));
     }
 
     function isAssignedTaskResource() {
+      return profileActive() && assignedTaskProfileMatches(
+        get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data);
+    }
+
+    function assignedTaskProfileMatches(profile) {
+      return (profile.get('role', '') in ['volunteer', 'admin', 'manager']
+          || profile.get('permissions', {}).get('viewPatients', false) == true)
+        && (resource.data.get('assignedToUid', '') == request.auth.uid
+          || partnerTaskProfileMatches(profile));
+    }
+
+    // Staff/manager assignee of a Completed task (attachment/cost create):
+    // volunteers and partner accounts are excluded, exactly as the former
+    // the former volunteer/partner exclusion + isTaskAssignee(...) chain did,
+    // but the profile and task documents are each fetched once.
+    function completedStaffTaskAssignee(patientId, taskId) {
       return profileActive()
-        && (profileRole() in ['volunteer', 'admin', 'manager']
-          || get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('permissions', {}).get('viewPatients', false) == true)
-        && (resource.data.get('assignedToUid', '') == request.auth.uid || isPartnerTaskResource());
+        && patientId is string && patientId.size() > 0
+        && taskId is string && taskId.size() > 0
+        && exists(/databases/$(database)/documents/patients/$(patientId)/tasks/$(taskId))
+        && completedStaffTaskMatches(patientId, taskId,
+          get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data);
+    }
+
+    function completedStaffTaskMatches(patientId, taskId, profile) {
+      let task = get(/databases/$(database)/documents/patients/$(patientId)/tasks/$(taskId)).data;
+      return !(profile.get('role', '') in ['volunteer', 'partner'])
+        && (profile.get('role', '') in ['admin', 'manager']
+          || profile.get('permissions', {}).get('viewPatients', false) == true)
+        && task.get('assignedToUid', '') == request.auth.uid
+        && task.get('status', '') == 'Completed';
     }
 
     function partnerTaskSelfUpdate() {
@@ -225,7 +283,11 @@ service cloud.firestore {
     }
 
     function assigneeTaskUpdate() {
-      return partnerTaskSelfUpdate() || (request.resource.data.diff(resource.data).affectedKeys()
+      // Callers have already established an active profile (isTaskAssignee
+      // or isAssignedTaskResource), so the role read here is safe.
+      return (get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('role', '') == 'partner'
+          && partnerTaskSelfUpdate())
+        || (request.resource.data.diff(resource.data).affectedKeys()
           .hasOnly(['status', 'contactNotes', 'dueAt', 'updatedAt', 'updatedBy', 'completionConfirmed', 'patientAttendance', 'completionOutcome', 'completedAt', 'completionServiceId', 'completionTimelineId', 'reviewRequestedAt'])
         && (!isVolunteer() || (
           request.resource.data.get('status', '') in ['In Progress', 'Waiting for Patient', 'Waiting for Doctor', 'Waiting for Medical Center', 'Appointment rescheduled', 'Pending review']
@@ -252,45 +314,57 @@ service cloud.firestore {
         && request.auth.token.get('email', '') is string
         && request.auth.token.get('email', '').size() > 0
         && exists(/databases/$(database)/documents/appInvites/$(request.auth.token.email.lower()))
-        && get(/databases/$(database)/documents/appInvites/$(request.auth.token.email.lower())).data.get('email', '').lower() == request.auth.token.email.lower()
-        && get(/databases/$(database)/documents/appInvites/$(request.auth.token.email.lower())).data.get('active', false) == true
-        && (!('expiresAt' in get(/databases/$(database)/documents/appInvites/$(request.auth.token.email.lower())).data)
-          || get(/databases/$(database)/documents/appInvites/$(request.auth.token.email.lower())).data.expiresAt > request.time);
+        && inviteFieldsActive(
+          get(/databases/$(database)/documents/appInvites/$(request.auth.token.email.lower())).data);
+    }
+
+    function inviteFieldsActive(invite) {
+      return invite.get('email', '').lower() == request.auth.token.email.lower()
+        && invite.get('active', false) == true
+        && (!('expiresAt' in invite) || invite.expiresAt > request.time);
     }
 
     function canClaimEmailInvite(uid) {
-      let invitePath = /databases/$(database)/documents/appInvites/$(request.auth.token.email.lower());
       return hasActiveEmailInvite()
         && request.auth.uid == uid
         && !existsAfter(/databases/$(database)/documents/appAccessRevocations/$(uid))
-        && get(invitePath).data.get('role', '') in ['staff', 'manager', 'volunteer', 'partner']
+        && claimMatchesInvite(
+          get(/databases/$(database)/documents/appInvites/$(request.auth.token.email.lower())).data);
+    }
+
+    function claimMatchesInvite(invite) {
+      return invite.get('role', '') in ['staff', 'manager', 'volunteer', 'partner']
         && request.resource.data.get('email', '') is string
         && request.resource.data.get('email', '').lower() == request.auth.token.email.lower()
-        && request.resource.data.get('role', '') == get(invitePath).data.get('role', '')
+        && request.resource.data.get('role', '') == invite.get('role', '')
         && request.resource.data.get('active', false) == true
-        && request.resource.data.get('name', '') == get(invitePath).data.get('name', '')
-        && request.resource.data.get('phone', '') == get(invitePath).data.get('phone', '')
-        && request.resource.data.get('permissions', {}) == get(invitePath).data.get('permissions', {})
-        && request.resource.data.get('partnerType', '') == get(invitePath).data.get('partnerType', '')
-        && request.resource.data.get('partnerId', '') == get(invitePath).data.get('partnerId', '')
-        && (get(invitePath).data.get('role', '') != 'partner'
+        && request.resource.data.get('name', '') == invite.get('name', '')
+        && request.resource.data.get('phone', '') == invite.get('phone', '')
+        && request.resource.data.get('permissions', {}) == invite.get('permissions', {})
+        && request.resource.data.get('partnerType', '') == invite.get('partnerType', '')
+        && request.resource.data.get('partnerId', '') == invite.get('partnerId', '')
+        && (invite.get('role', '') != 'partner'
           || (request.resource.data.get('partnerType', '') in ['doctors', 'centers', 'suppliers', 'drivers']
             && request.resource.data.get('partnerId', '') is string
             && request.resource.data.get('partnerId', '').size() > 0))
-        && request.resource.data.get('mustChangePassword', false) == get(invitePath).data.get('mustChangePassword', false);
+        && request.resource.data.get('mustChangePassword', false) == invite.get('mustChangePassword', false);
     }
 
     function canClearAppAccessRevocation(uid) {
-      let invitePath = /databases/$(database)/documents/appInvites/$(request.auth.token.email.lower());
       let accessPath = /databases/$(database)/documents/userAccess/$(uid);
       return signedIn()
         && request.auth.uid == uid
         && request.auth.token.get('email_verified', false) == true
         && hasActiveEmailInvite()
         && existsAfter(accessPath)
-        && getAfter(accessPath).data.get('email', '').lower() == request.auth.token.email.lower()
-        && getAfter(accessPath).data.get('role', '') in ['staff', 'manager', 'volunteer', 'partner']
-        && get(invitePath).data.get('role', '') == getAfter(accessPath).data.get('role', '');
+        && clearRevocationMatches(getAfter(accessPath).data,
+          get(/databases/$(database)/documents/appInvites/$(request.auth.token.email.lower())).data);
+    }
+
+    function clearRevocationMatches(access, invite) {
+      return access.get('email', '').lower() == request.auth.token.email.lower()
+        && access.get('role', '') in ['staff', 'manager', 'volunteer', 'partner']
+        && invite.get('role', '') == access.get('role', '');
     }
 
     match /appAccessRevocations/{uid} {
@@ -401,40 +475,20 @@ service cloud.firestore {
         && resource.data.get('email', '').lower() != 'captintito22@gmail.com';
     }
 
-    function auditTargetPath(recordType, patientId, recordId) {
-      return recordType == 'doctor'
-        ? /databases/$(database)/documents/doctors/$(recordId)
-        : recordType == 'center'
-        ? /databases/$(database)/documents/centers/$(recordId)
-        : recordType == 'supplier'
-        ? /databases/$(database)/documents/suppliers/$(recordId)
-        : recordType == 'driver'
-        ? /databases/$(database)/documents/drivers/$(recordId)
-        : recordType == 'patient'
-        ? /databases/$(database)/documents/patients/$(recordId)
-        : /databases/$(database)/documents/patients/$(patientId)/$(recordType == 'task' ? 'tasks' : recordType == 'interaction' ? 'interactions' : recordType == 'timeline' ? 'timeline' : recordType == 'service' ? 'services' : recordType == 'cost' ? 'costs' : recordType == 'attachment' ? 'attachments' : 'protonLinks')/$(recordId);
+    function auditCollectionName(recordType) {
+      return {'timeline': 'timeline', 'protonLink': 'protonLinks'}.get(recordType, recordType + 's');
     }
 
-    function auditCollectionName(recordType) {
-      return recordType == 'doctor' ? 'doctors'
-        : recordType == 'center' ? 'centers'
-        : recordType == 'supplier' ? 'suppliers'
-        : recordType == 'driver' ? 'drivers'
-        : recordType == 'patient' ? 'patients'
-        : recordType == 'task' ? 'tasks'
-        : recordType == 'interaction' ? 'interactions'
-        : recordType == 'timeline' ? 'timeline'
-        : recordType == 'service' ? 'services'
-        : recordType == 'cost' ? 'costs'
-        : recordType == 'attachment' ? 'attachments' : 'protonLinks';
+    function auditTargetPath(recordType, patientId, recordId) {
+      let collection = auditCollectionName(recordType);
+      return recordType in ['doctor', 'center', 'supplier', 'driver', 'patient']
+        ? /databases/$(database)/documents/$(collection)/$(recordId)
+        : /databases/$(database)/documents/patients/$(patientId)/$(collection)/$(recordId);
     }
 
     function auditRecordPath(recordType, patientId, recordId) {
-      return recordType == 'doctor' ? 'doctors/' + recordId
-        : recordType == 'center' ? 'centers/' + recordId
-        : recordType == 'supplier' ? 'suppliers/' + recordId
-        : recordType == 'driver' ? 'drivers/' + recordId
-        : recordType == 'patient' ? 'patients/' + recordId
+      return recordType in ['doctor', 'center', 'supplier', 'driver', 'patient']
+        ? auditCollectionName(recordType) + '/' + recordId
         : 'patients/' + patientId + '/' + auditCollectionName(recordType) + '/' + recordId;
     }
 
@@ -570,12 +624,14 @@ service cloud.firestore {
           && request.resource.data.get('caseManagerRole', '') == '')
         || (id != ''
           && exists(/databases/$(database)/documents/teamDirectory/$(id))
-          && (request.resource.data.get('caseManagerName', '')
-            == get(/databases/$(database)/documents/teamDirectory/$(id)).data.get('name', '')
-            || request.resource.data.get('caseManagerName', '')
-            == get(/databases/$(database)/documents/teamDirectory/$(id)).data.get('email', ''))
-          && request.resource.data.get('caseManagerRole', '')
-            == get(/databases/$(database)/documents/teamDirectory/$(id)).data.get('role', '')));
+          && caseManagerMatchesMember(
+            get(/databases/$(database)/documents/teamDirectory/$(id)).data)));
+    }
+
+    function caseManagerMatchesMember(member) {
+      return (request.resource.data.get('caseManagerName', '') == member.get('name', '')
+          || request.resource.data.get('caseManagerName', '') == member.get('email', ''))
+        && request.resource.data.get('caseManagerRole', '') == member.get('role', '');
     }
 
     function validCaseManagerUpdate() {
@@ -682,11 +738,10 @@ service cloud.firestore {
       match /attachments/{attachmentId} {
         allow get, list: if canViewPatients();
         allow create: if (canCreateCareRecords()
-            || (!isVolunteer() && !isPartnerUser() && isTaskAssignee(patientId, request.resource.data.get('taskId', ''))
-              && get(/databases/$(database)/documents/patients/$(patientId)/tasks/$(request.resource.data.taskId)).data.get('status', '') == 'Completed'))
+            || completedStaffTaskAssignee(patientId, request.resource.data.get('taskId', '')))
           && validAttachmentCreate()
           && ownsAppendMetadata();
-        allow update: if (canManagePatientTabRecords() || canEditPatients() || canManageTasks())
+        allow update: if canCreateCareRecords()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'type', 'updatedAt', 'updatedBy'])
           && request.resource.data.get('name', '') is string
           && request.resource.data.name.size() > 0
@@ -703,14 +758,14 @@ service cloud.firestore {
 
       match /tasks/{taskId} {
         allow get, list: if (canViewPatients()
-            && (isTaskAssignee(patientId, taskId) || canEditPatients() || canManageTasks()))
+            && (isTaskAssignee(patientId, taskId) || canCreateCareRecords()))
           || (isVolunteer() && resource.data.get('assignedToUid', '') == request.auth.uid)
           || isPartnerTaskResource();
         allow create: if request.resource.data.get('status', '') != 'Completed' && validPartnerTaskCreate()
           && !request.resource.data.keys().hasAny(['reviewedBy', 'reviewedAt'])
-          && (canEditPatients() || canManageTasks());
+          && canCreateCareRecords();
         allow update: if validPartnerTaskUpdate() && ((isTaskAssignee(patientId, taskId) && assigneeTaskUpdate())
-          || ((canEditPatients() || canManageTasks() || canReviewTasks())
+          || ((permissionCheck('editPatients', 'manageTasks', 'reviewTasks', 'reviewTasks', false))
             && (request.resource.data.get('status', '') != 'Completed'
               || resource.data.get('status', '') == 'Completed'
               || (canReviewTasks() && resource.data.get('assignedToUid', '') != request.auth.uid && hasConfirmedTaskCompletion()))
@@ -732,7 +787,7 @@ service cloud.firestore {
               && isTaskAssignee(patientId, request.resource.data.get('taskId', ''))
               && isTaskCompletionArtifact(patientId, request.resource.data.get('taskId', ''), entryId, 'timeline')))
           && ownsAppendMetadata();
-        allow update: if canManagePatientTabRecords() || canEditPatients() || canManageTasks();
+        allow update: if canCreateCareRecords();
         allow delete: if isBootstrapAdmin();
       }
 
@@ -740,49 +795,47 @@ service cloud.firestore {
         allow get, list: if canViewPatients();
         allow create: if canCreateCareRecords()
             && !('taskId' in request.resource.data) && ownsAppendMetadata();
-        allow update: if canManagePatientTabRecords() || canEditPatients() || canManageTasks();
+        allow update: if canCreateCareRecords();
         allow delete: if isBootstrapAdmin();
       }
 
       match /costs/{costId} {
         allow get, list: if canViewPatients();
         allow create: if validCostCurrency() && validCostAmountCreate() && validApprovalCreate() && (canCreateCareRecords()
-            || (!isVolunteer() && !isPartnerUser() && isTaskAssignee(patientId, request.resource.data.get('taskId', ''))
-              && get(/databases/$(database)/documents/patients/$(patientId)/tasks/$(request.resource.data.taskId)).data.get('status', '') == 'Completed')) && ownsAppendMetadata();
-        allow update: if validCostCurrency() && validCostAmountUpdate() && validApprovalUpdate() && (canApproveCosts() || (canManagePatientTabRecords() && resource.data.get('approvalStatus', 'approved') in ['pending','pending_approval','rejected'] && request.resource.data.get('approvalStatus', '') == resource.data.get('approvalStatus', '')) || ((canEditPatients() || canManageTasks()) && resource.data.get('createdBy', '') == request.auth.uid && resource.data.get('approvalStatus', 'approved') in ['pending','pending_approval','rejected'] && 'approvalStatus' in request.resource.data && request.resource.data.approvalStatus in ['pending','pending_approval']));
+            || completedStaffTaskAssignee(patientId, request.resource.data.get('taskId', ''))) && ownsAppendMetadata();
+        allow update: if validCostCurrency() && validCostAmountUpdate() && validApprovalUpdate() && (canApproveCosts() || (canManagePatientTabRecords() && resource.data.get('approvalStatus', 'approved') in ['pending','pending_approval','rejected'] && request.resource.data.get('approvalStatus', '') == resource.data.get('approvalStatus', '')) || (canCreateCareRecords() && resource.data.get('createdBy', '') == request.auth.uid && resource.data.get('approvalStatus', 'approved') in ['pending','pending_approval','rejected'] && 'approvalStatus' in request.resource.data && request.resource.data.approvalStatus in ['pending','pending_approval']));
         allow delete: if isBootstrapAdmin();
       }
     }
 
     match /doctors/{doctorId} {
-      allow get, list: if canViewPatients() || canManageDirectory();
+      allow get, list: if permissionCheck('viewPatients', 'manageDirectory', 'editDirectory', 'editDirectory', false);
       allow create, update: if canManageDirectory() && validEnhancementFields() && validPartnerDirectory('doctors');
       // Delete is AppCreator (primary Super Admin) only — no member/manager/staff.
       allow delete: if isBootstrapAdmin();
     }
 
     match /centers/{centerId} {
-      allow get, list: if canViewPatients() || canManageDirectory();
+      allow get, list: if permissionCheck('viewPatients', 'manageDirectory', 'editDirectory', 'editDirectory', false);
       allow create, update: if canManageDirectory() && validEnhancementFields() && validPartnerDirectory('centers');
       // Delete is AppCreator (primary Super Admin) only — no member/manager/staff.
       allow delete: if isBootstrapAdmin();
     }
 
     match /suppliers/{supplierId} {
-      allow get, list: if canViewPatients() || canManageDirectory();
+      allow get, list: if permissionCheck('viewPatients', 'manageDirectory', 'editDirectory', 'editDirectory', false);
       allow create, update: if canManageDirectory() && validEnhancementFields() && validPartnerDirectory('suppliers');
       allow delete: if isBootstrapAdmin();
     }
 
     match /drivers/{driverId} {
-      allow get, list: if canViewPatients() || canManageDirectory();
+      allow get, list: if permissionCheck('viewPatients', 'manageDirectory', 'editDirectory', 'editDirectory', false);
       allow create, update: if canManageDirectory() && validEnhancementFields() && validPartnerDirectory('drivers');
       allow delete: if isBootstrapAdmin();
     }
 
     match /teamDirectory/{memberId} {
-      allow get, list: if isAdmin()
-        || (profileActive() && !(profileRole() in ['volunteer', 'partner']) && (canViewPatients() || permission('manageTasks') || permission('manageSettings') || permission('manageDirectory')))
+      allow get, list: if permissionCheck('viewPatients', 'manageTasks', 'manageSettings', 'manageDirectory', false)
         || (signedIn() && request.auth.token.get('email_verified', false) == true
           && (memberId == request.auth.uid
             || resource.data.get('uid', '') == request.auth.uid));
