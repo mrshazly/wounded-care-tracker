@@ -59,4 +59,10 @@ const ROLES = [
   console.log('ROLE LOGIN PASS wrong-password rejected');
   await env.cleanup();
   console.log('ALL ROLE LOGIN TESTS PASSED');
-})().catch((e) => { console.error(e); process.exit(1); });
+})().catch((e) => {
+  console.error(e);
+  const msg = String((e && e.stack) || e).slice(-1200)
+    .replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+  console.log(`::error title=role-logins failed::${msg}`);
+  process.exit(1);
+});
