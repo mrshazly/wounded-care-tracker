@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, '..');
-const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8') + fs.readFileSync(path.join(root, 'app.css'), 'utf8');
 const layerSrc = fs.readFileSync(path.join(root, 'demo-layer.js'), 'utf8');
 
 // --- static checks: neutral branding, no real backend ---
