@@ -16,7 +16,7 @@ for (const file of files) {
   process.stdout.write(r.stdout || '');
   process.stderr.write(r.stderr || '');
   if (r.status !== 0) {
-    const tail = `${r.stdout || ''}\n${r.stderr || ''}`.trim().slice(-1200)
+    const tail = `${r.stdout || ''}\n${r.stderr || ''}`.trim().slice(-4000)
       .replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
     console.log(`::error title=${file} failed::${tail}`);
     process.exit(r.status || 1);

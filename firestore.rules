@@ -93,26 +93,35 @@ service cloud.firestore {
     // need an explicit true flag. managerOnly additionally requires the
     // manager role (used for patient tab-record management).
     function permissionCheck(nameA, nameB, nameC, nameD, managerOnly) {
-      let active = profileActive();
-      let profile = active
+      return isBootstrapAdmin()
+        || permissionCheckProfile(nameA, nameB, nameC, nameD, managerOnly);
+    }
+
+    function permissionCheckProfile(nameA, nameB, nameC, nameD, managerOnly) {
+      let profile = hasAccessProfile()
         ? get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data
         : {};
       let permissions = profile.get('permissions', {});
       let role = profile.get('role', '');
-      return isBootstrapAdmin()
-        || (active
-          && !(role in ['volunteer', 'partner'])
-          && (!managerOnly || role == 'manager')
-          && ((role == 'manager' && permissions.size() == 0
-              && (!(nameA in ['archivePatients', 'editDirectory', 'manageUsers', 'viewActivity'])
-                || !(nameB in ['archivePatients', 'editDirectory', 'manageUsers', 'viewActivity'])
-                || !(nameC in ['archivePatients', 'editDirectory', 'manageUsers', 'viewActivity'])
-                || !(nameD in ['archivePatients', 'editDirectory', 'manageUsers', 'viewActivity'])))
-            || (permissions is map
-              && (permissions.get(nameA, false) == true
-                || permissions.get(nameB, false) == true
-                || permissions.get(nameC, false) == true
-                || permissions.get(nameD, false) == true))));
+      return signedIn()
+        && request.auth.token.get('email_verified', false) == true
+        && request.auth.token.get('mustChangePassword', false) != true
+        && !appAccessRevoked(request.auth.uid)
+        && profile.get('active', false) == true
+        && profile.get('email', '').lower() == request.auth.token.get('email', '').lower()
+        && profile.get('mustChangePassword', false) != true
+        && !(role in ['volunteer', 'partner'])
+        && (!managerOnly || role == 'manager')
+        && ((role == 'manager' && permissions.size() == 0
+            && (!(nameA in ['archivePatients', 'editDirectory', 'manageUsers', 'viewActivity'])
+              || !(nameB in ['archivePatients', 'editDirectory', 'manageUsers', 'viewActivity'])
+              || !(nameC in ['archivePatients', 'editDirectory', 'manageUsers', 'viewActivity'])
+              || !(nameD in ['archivePatients', 'editDirectory', 'manageUsers', 'viewActivity'])))
+          || (permissions is map
+            && (permissions.get(nameA, false) == true
+              || permissions.get(nameB, false) == true
+              || permissions.get(nameC, false) == true
+              || permissions.get(nameD, false) == true)));
     }
 
     function permission(permissionName) {
@@ -212,9 +221,9 @@ service cloud.firestore {
     // assignees must also hold viewPatients, as before; volunteers reach
     // only tasks whose assignedToUid is their own uid.
     function isTaskAssignee(patientId, taskId) {
-      return profileActive()
-        && patientId is string && patientId.size() > 0
+      return patientId is string && patientId.size() > 0
         && taskId is string && taskId.size() > 0
+        && profileActive()
         && exists(/databases/$(database)/documents/patients/$(patientId)/tasks/$(taskId))
         && taskAssigneeMatches(patientId, taskId,
           get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data);
@@ -247,9 +256,9 @@ service cloud.firestore {
     // the former volunteer/partner exclusion + isTaskAssignee(...) chain did,
     // but the profile and task documents are each fetched once.
     function completedStaffTaskAssignee(patientId, taskId) {
-      return profileActive()
-        && patientId is string && patientId.size() > 0
+      return patientId is string && patientId.size() > 0
         && taskId is string && taskId.size() > 0
+        && profileActive()
         && exists(/databases/$(database)/documents/patients/$(patientId)/tasks/$(taskId))
         && completedStaffTaskMatches(patientId, taskId,
           get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data);
@@ -654,14 +663,13 @@ service cloud.firestore {
     // and the base64 payload must start with the file signature for its
     // declared mimeType, so a renamed HTML/SVG file cannot pass as an image.
     function attachmentSignatureMatches(mimeType, dataBase64) {
-      return (mimeType == 'image/jpeg' && dataBase64.matches('/9j/.*'))
-        || (mimeType == 'image/png' && dataBase64.matches('iVBORw0KGgo.*'))
-        || (mimeType == 'image/gif' && dataBase64.matches('R0lGOD.*'))
-        || (mimeType == 'image/webp' && dataBase64.matches('UklGR.*'))
-        || (mimeType == 'image/bmp' && dataBase64.matches('Qk.*'))
-        || (mimeType == 'application/pdf' && dataBase64.matches('JVBERi.*'))
-        || (mimeType in ['image/heic', 'image/heif', 'image/avif']
-          && dataBase64.matches('.{6}Z0eX.*'));
+      return dataBase64.matches({
+        'image/jpeg': '/9j/.*', 'image/png': 'iVBORw0KGgo.*',
+        'image/gif': 'R0lGOD.*', 'image/webp': 'UklGR.*',
+        'image/bmp': 'Qk.*', 'application/pdf': 'JVBERi.*',
+        'image/heic': '.{6}Z0eX.*', 'image/heif': '.{6}Z0eX.*',
+        'image/avif': '.{6}Z0eX.*'
+      }.get(mimeType, ''));
     }
 
     function validAttachmentCreate() {

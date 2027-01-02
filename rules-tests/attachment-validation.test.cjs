@@ -16,7 +16,7 @@ const { doc, setDoc, serverTimestamp } = require('firebase/firestore');
       await setDoc(doc(db, 'patients/p1'), { patientName: 'Synthetic patient' });
       await setDoc(doc(db, 'userAccess/editor'), {
         email: 'editor@example.com', role: 'manager', active: true,
-        permissions: { viewPatients: true },
+        permissions: { viewPatients: true, editPatients: true },
       });
     });
     const editor = env.authenticatedContext('editor', { email: 'editor@example.com', email_verified: true }).firestore();
