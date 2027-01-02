@@ -120,3 +120,9 @@ assert(live.includes('class="row-actions-grid"><button class="btn small" data-op
 assert(live.includes('.export-actions{display:grid!important;grid-template-columns:repeat(3'),'export buttons equal');
 assert(live.includes('input[type=checkbox]{accent-color:#15786f!important'),'checkbox exact light teal');
 console.log('VISUAL AUDIT FIX TESTS PASSED');
+
+// Partner-volunteer role (2027-01-02)
+for (const s2 of ["['partner','Partner']",'partnerLinkFieldHtml','isPartnerUser','isRestrictedTaskUser','Tasks assigned to your partner account','validatePartnerLink']) assert(live.includes(s2),'partner role '+s2);
+for (const s2 of ['function isPartnerUser()','function partnerTaskSelfUpdate()','isPartnerTaskResource()',"profileRole() in ['volunteer', 'partner']"]) assert(rules.includes(s2),'partner rules '+s2);
+assert(!live.includes('Partner does not sign in'),'partner sign-in text updated');
+console.log('PARTNER VOLUNTEER TESTS PASSED');

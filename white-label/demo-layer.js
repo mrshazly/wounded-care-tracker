@@ -25,6 +25,9 @@
       ['teamDirectory/demo-vol', { uid: 'demo-vol', name: 'Lina Samy (demo)', email: 'lina@carebridge.example', phone: '0100 555 0103', role: 'volunteer', active: true }]
     ].forEach(function (e) { put(e[0], Object.assign({ createdAt: ts(-40), updatedAt: ts(-2) }, e[1])); });
     put('userAccess/demo-nurse', { uid: 'demo-nurse', name: 'Sara Nasser (demo)', email: 'sara@carebridge.example', phone: '0100 555 0101', role: 'manager', active: true, createdAt: ts(-40), updatedAt: ts(-2) });
+    put('userAccess/demo-vol', { uid: 'demo-vol', name: 'Lina Samy (demo)', email: 'lina@carebridge.example', phone: '0100 555 0103', role: 'volunteer', active: true, permissions: {}, createdAt: ts(-38), updatedAt: ts(-2) });
+    put('teamDirectory/demo-partner', { uid: 'demo-partner', name: 'Mahmoud Samy (demo)', email: 'mahmoud@carebridge.example', phone: '0100 555 0401', role: 'partner', partnerType: 'drivers', partnerId: 'driver-1', active: true, createdAt: ts(-38), updatedAt: ts(-2) });
+    put('userAccess/demo-partner', { uid: 'demo-partner', name: 'Mahmoud Samy (demo)', email: 'mahmoud@carebridge.example', phone: '0100 555 0401', role: 'partner', partnerType: 'drivers', partnerId: 'driver-1', active: true, permissions: {}, createdAt: ts(-38), updatedAt: ts(-2) });
     put('userAccess/demo-coord', { uid: 'demo-coord', name: 'Omar Adel (demo)', email: 'omar@carebridge.example', phone: '0100 555 0102', role: 'staff', active: true, permissions: { viewPatients: true, editPatients: true, manageTasks: true }, createdAt: ts(-38), updatedAt: ts(-2) });
     put('appSettings/general', { timeZone: 'Africa/Cairo', reminderLeadMinutes: 60, overdueRepeatMinutes: 240, serviceTypes: ['Transport', 'Medical appointment', 'Surgery', 'Wound care', 'Medication', 'Supplies', 'Prosthetics', 'Documents', 'Payment', 'Other'], attachmentTypes: ['Birth certificate', 'Medical report', 'X-ray / scan', 'Laboratory test', 'Travel document', 'Referral document', 'Injuries photos', 'Others'] });
 
@@ -121,12 +124,13 @@
         dueAt: ts(t[8]), status: t[7], workflowHistory: history,
         doctorId: t[4] === 'doctors' ? t[5] : '', doctorName: t[4] === 'doctors' ? t[6] : '',
         centerId: t[4] === 'centers' ? t[5] : '', centerName: t[4] === 'centers' ? t[6] : '',
-        contactNotes: 'Demo partner task. Partner does not sign in; staff updates each step.',
+        contactNotes: 'Demo partner task.',
         costStatus: t[1] === 'partner-task-7' ? 'pending_approval' : '',
         createdAt: ts(-6 + i), updatedAt: ts(-1), createdBy: admin, updatedBy: admin
       });
     });
 
+    put('patients/26001/tasks/vol-task-1', { title: 'Volunteer check call (fake)', serviceType: 'Wound care', assignedToUid: 'demo-vol', assignedToName: 'Lina Samy (demo)', patientName: 'Assigned patient', dueAt: ts(0), status: 'In Progress', contactNotes: 'Fake volunteer task.', createdAt: ts(-2), updatedAt: ts(-1), createdBy: admin, updatedBy: admin });
     // Services, costs, timeline, interactions, file links (fake)
     var services = [
       ['26001', 'svc-1', 'Wound care', -7, 'doc-2', 'Dr. Mariam Fouad (demo)', 'center-2', 'Sunrise Rehabilitation Clinic (demo)', 'done', 'Dressing changed; wound clean.'],
@@ -454,8 +458,15 @@
       return function () { listeners = listeners.filter(function (l) { return l !== cb; }); };
     },
     signInWithEmailAndPassword: function (email, password) {
-      if (String(email || '').trim().toLowerCase() === DEMO_EMAIL && password === DEMO_PASSWORD) {
-        authStub.currentUser = makeUser(DEMO_EMAIL, DEMO_UID, 'Demo Admin');
+      var demoAccounts = {};
+      demoAccounts[DEMO_EMAIL] = [DEMO_UID, 'Demo Admin'];
+      demoAccounts['lina@carebridge.example'] = ['demo-vol', 'Lina Samy (demo)'];
+      demoAccounts['mahmoud@carebridge.example'] = ['demo-partner', 'Mahmoud Samy (demo)'];
+      demoAccounts['sara@carebridge.example'] = ['demo-nurse', 'Sara Nasser (demo)'];
+      demoAccounts['omar@carebridge.example'] = ['demo-coord', 'Omar Adel (demo)'];
+      var acct = demoAccounts[String(email || '').trim().toLowerCase()];
+      if (acct && password === DEMO_PASSWORD) {
+        authStub.currentUser = makeUser(String(email).trim().toLowerCase(), acct[0], acct[1]);
         try { global.localStorage && global.localStorage.setItem(SESSION_KEY, '1'); } catch (e) {}
         listeners.forEach(function (cb) { cb(authStub.currentUser); });
         return Promise.resolve({ user: authStub.currentUser });

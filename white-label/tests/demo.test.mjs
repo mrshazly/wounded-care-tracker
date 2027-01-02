@@ -69,7 +69,7 @@ assert.equal(p3.data().caseManagerId, '', 'unassigned patient has empty case man
 assert.ok(html.includes('Case manager') && html.includes('مدير الحالة'), 'case manager label EN + AR mockup');
 assert.ok(html.includes('patientCaseManagerFilter'), 'case manager filter present');
 const tasks = await db.collection('patients').doc('26001').collection('tasks').get();
-assert.equal(tasks.size, 3, 'seed tasks incl. partner task');
+assert.equal(tasks.size, 4, 'seed tasks incl. partner + volunteer task');
 assert.ok(tasks.docs[0].data().dueAt.toDate() instanceof Date, 'task dueAt toDate()');
 for (const sub of ['services', 'costs', 'timeline', 'interactions', 'protonLinks']) {
   assert.ok((await db.collection('patients').doc('26001').collection(sub).get()).size >= 1, `seed ${sub}`);
@@ -405,3 +405,12 @@ assert.ok(html.includes('Visual audit fixes 2027-01-02'),'visual audit css mocku
 assert.ok(html.includes('class="pagination-actions"'),'mockup pagination fixed');
 assert.ok(html.includes('class="row-actions-grid"><button class="btn small" data-open-patient'),'mockup patient row actions equal');
 console.log('MOCKUP VISUAL AUDIT FIX TESTS PASSED');
+
+// Partner-volunteer role (2027-01-02): linked partner account, volunteer-like
+assert.ok(html.includes("['partner','Partner']") && html.includes('partnerLinkFieldHtml') && html.includes('isPartnerUser'), 'partner role UI mockup');
+assert.ok(html.includes('Tasks assigned to your partner account'), 'partner tasks heading');
+const partnerAccess = await db.collection('userAccess').doc('demo-partner').get();
+assert.equal(partnerAccess.data().role, 'partner'); assert.equal(partnerAccess.data().partnerId, 'driver-1');
+const volAccess = await db.collection('userAccess').doc('demo-vol').get();
+assert.equal(volAccess.data().role, 'volunteer');
+console.log('PARTNER VOLUNTEER TESTS PASSED');
