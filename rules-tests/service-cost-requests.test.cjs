@@ -43,14 +43,14 @@ const { doc, setDoc, updateDoc, deleteDoc, getDoc, writeBatch, serverTimestamp }
   assert.match(html, /recordType:'cost',[\s\S]*action:'CREATE'/, 'Cost changes must append audit metadata');
   assert.match(html, /function appendRecordAudit[\s\S]*changedFields[\s\S]*recordLogs/, 'audit logs must record actor/action/changed field names without clinical values');
   assert.match(html, /data-home-nav[\s\S]*nav\('patients'\)/, 'application logo/home control must navigate to Patients');
-  assert.match(html, /textArea\('purpose','Purpose of cost \/ details',values\.purpose\|\|''/ , 'cost form should provide an editable purpose/details field');
+  assert.match(html, /textArea\('purpose','Purpose of cost \/ details \*',values\.purpose\|\|''/ , 'cost form should provide an editable purpose/details field');
   assert.match(html, /costData=\{description:o\.description\.trim\(\),purpose:o\.purpose\.trim\(\)/, 'cost purpose must be saved with normal cost records');
   assert.match(html, /batch\.update\(costRef,costData\)/, 'cost purpose must be saved when closing a service Cost request');
   assert.match(html, /heads=\['Description','Purpose \/ details','Amount \/ state'/, 'Costs tab should include the purpose column');
   assert.match(html, /'Payment receipt','Drive Status','Request Status','Actions'/, 'Costs tab should keep receipt, Drive Status, request status, and actions in separate columns');
-  assert.match(html, /unifiedGreenStatusBadgeStyles[\s\S]*\.pill:not\(\.warn\):not\(\.red\),\.drive-status\.yes\{[\s\S]*border-radius:999px[\s\S]*line-height:1\.2/, 'green status pills should share the same compact rounded shape while warning and error pills remain excluded');
-  assert.match(html, /\.pill:not\(\.warn\):not\(\.red\),\.drive-status\.yes\{[^}]*background:#e8f6ed;color:#258347/, 'green statuses should use the same light-theme colors as Drive Status Yes');
-  assert.match(html, /:root\[data-theme=\"dark\"\] \.pill:not\(\.warn\):not\(\.red\),:root\[data-theme=\"dark\"\] \.drive-status\.yes\{background:#173e2b;color:#8ae2a7/, 'green statuses should use the high-contrast Drive Status Yes colors in dark mode');
+  assert.match(html, /unifiedGreenStatusBadgeStyles[\s\S]*\.pill:not\(\.warn\):not\(\.red\):not\(\[class\*=\"tone-\"\]\),\.drive-status\.yes\{[\s\S]*border-radius:999px[\s\S]*line-height:1\.2/, 'green status pills should share the same compact rounded shape while warning and error pills remain excluded');
+  assert.match(html, /\.pill:not\(\.warn\):not\(\.red\):not\(\[class\*=\"tone-\"\]\),\.drive-status\.yes\{[^}]*background:#e8f6ed;color:#258347/, 'green statuses should use the same light-theme colors as Drive Status Yes');
+  assert.match(html, /:root\[data-theme=\"dark\"\] \.pill:not\(\.warn\):not\(\.red\):not\(\[class\*=\"tone-\"\]\),:root\[data-theme=\"dark\"\] \.drive-status\.yes\{background:#173e2b;color:#8ae2a7/, 'green statuses should use the high-contrast Drive Status Yes colors in dark mode');
   assert.match(html, /id=\"costDriveFilter\"[\s\S]*value=\"yes\"[\s\S]*value=\"no\"/, 'Costs tab should offer All/Yes/No Drive Status filters');
   assert.match(html, /drive-status yes[\s\S]*drive-status no[\s\S]*title=\"Edit cost record\"[\s\S]*title=\"Delete cost record\"/, 'Drive statuses should be color-coded and cost actions should expose descriptive tooltips');
   assert.match(html, /spellcheck="true" lang="en" autocorrect="on"/, 'English text inputs should support browser-native spellcheck and autocorrection');
