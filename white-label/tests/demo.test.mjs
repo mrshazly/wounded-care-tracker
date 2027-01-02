@@ -389,3 +389,8 @@ assert.ok(html.includes('forgotPassword')&&html.includes('sendPasswordResetEmail
 assert.ok(html.includes("wfhFormDraft:'+(state.user?.uid"),'mockup drafts uid');
 assert.ok(html.includes('completeForcedPasswordChange'),'mockup forced password');
 console.log('MOCKUP AUTH FIX TESTS PASSED');
+// Live retest round 2 mirrored mockup (2027-01-02)
+assert.ok(html.includes('const canDeletePatientTabData=()=>isPrimarySuperAdmin()'),'mockup tab delete AppCreator only');
+assert.ok(html.includes('canRemove=canDeletePatientTabData()'),'mockup tasks Remove AppCreator only');
+assert.ok(html.includes("can('viewActivity')"),'mockup viewActivity Activity UI');
+console.log('MOCKUP RETEST ROUND2 FIX TESTS PASSED');

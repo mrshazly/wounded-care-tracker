@@ -85,3 +85,24 @@ console.log('LIVE FULL-TEST AUTH FIX TESTS PASSED');
   assert.match(storage2, /isAppCreator\(\)/, 'storage rules AppCreator god mode');
   console.log('ANTIGRAVITY LIVE ROUND2 FIX TESTS PASSED');
 }
+
+// Live retest fixes (2027-01-02, منجز himself)
+assert(rules.includes('function validCostAmountCreate()')&&rules.includes('validCostAmountUpdate()'),'cost amount validated');
+assert(rules.includes("canManagePatientTabRecords() && resource.data.get('approvalStatus', 'approved') in ['pending','pending_approval','rejected']"),'manager tab branch cannot approve/edit approved costs');
+assert(rules.includes("allow get, list: if isBootstrapAdmin() || (isManager() && permission('manageSettings')) || permission('viewActivity');"),'activity read aligns canViewAuditLogs');
+assert(rules.includes("get(/databases/$(database)/documents/teamDirectory/$(id)).data.get('name', '')"),'case manager name matches team directory');
+assert(rules.includes("!request.resource.data.keys().hasAny(['reviewedBy', 'reviewedAt'])"),'task create cannot forge review fields');
+assert(!rules.includes('allow get, list: if isAdmin() || isManager()'),'no blanket manager team PII list');
+assert(live.includes("page==='tasks'&&(can('viewPatients')||can('editPatients')||can('manageTasks'))"),'view-only assigned staff can open Tasks');
+console.log('LIVE RETEST FIX TESTS PASSED');
+
+// Live retest round 2 (2027-01-02, منجز himself, again)
+assert(!rules.includes('allow delete: if canManagePatientTabRecords();'),'tab record delete not manager');
+assert(!rules.includes('allow delete: if canAccessPatientProtonLinks()'),'proton delete not manager');
+assert((rules.match(/allow delete: if isBootstrapAdmin\(\);/g)||[]).length>=11,'tab+directory deletes AppCreator only');
+assert(live.includes('const canDeletePatientTabData=()=>isPrimarySuperAdmin()'),'UI tab delete AppCreator only');
+assert(live.includes('canRemove=canDeletePatientTabData()'),'tasks Remove AppCreator only');
+assert(live.includes('const canDeleteCost=canDeletePatientTabData()&&!open'),'cost Delete AppCreator only');
+assert(live.includes("can('viewActivity')"),'viewActivity flag reaches Activity UI');
+assert(live.includes("x.createdBy===state.user?.uid&&costApprovalStatus(x)!=='approved'"),'patient cost own pending Edit offered');
+console.log('LIVE RETEST ROUND2 FIX TESTS PASSED');
