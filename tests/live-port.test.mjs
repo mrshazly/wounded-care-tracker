@@ -106,3 +106,8 @@ assert(live.includes('const canDeleteCost=canDeletePatientTabData()&&!open'),'co
 assert(live.includes("can('viewActivity')"),'viewActivity flag reaches Activity UI');
 assert(live.includes("x.createdBy===state.user?.uid&&costApprovalStatus(x)!=='approved'"),'patient cost own pending Edit offered');
 console.log('LIVE RETEST ROUND2 FIX TESTS PASSED');
+
+// Live full test fake-data (2027-01-02): volunteer/view-only task filters hidden must not throw
+assert(live.includes("].forEach(id=>{const c=el(id);if(c)c.onchange="),'task filter binding null-guarded');
+assert(live.includes("if(el('taskSearch'))el('taskSearch').oninput="),'task search binding null-guarded');
+console.log('LIVE FULLTEST FAKE-DATA FIX TESTS PASSED');

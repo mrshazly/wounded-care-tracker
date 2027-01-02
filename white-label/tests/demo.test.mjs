@@ -394,3 +394,8 @@ assert.ok(html.includes('const canDeletePatientTabData=()=>isPrimarySuperAdmin()
 assert.ok(html.includes('canRemove=canDeletePatientTabData()'),'mockup tasks Remove AppCreator only');
 assert.ok(html.includes("can('viewActivity')"),'mockup viewActivity Activity UI');
 console.log('MOCKUP RETEST ROUND2 FIX TESTS PASSED');
+
+// Live full test fake-data mirrored mockup (2027-01-02)
+assert.ok(html.includes('].forEach(id=>{const c=el(id);if(c)c.onchange='),'mockup task filter binding null-guarded');
+assert.ok(html.includes("if(el('taskSearch'))el('taskSearch').oninput="),'mockup task search binding null-guarded');
+console.log('MOCKUP FULLTEST FAKE-DATA FIX TESTS PASSED');
