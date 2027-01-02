@@ -307,7 +307,7 @@ console.log('ROUND3 RECOMMENDATION TESTS PASSED');
 
 // Antigravity Option A row actions (mockup only)
 for (const needle of ['row-actions-grid','patient-name-link','costs-center-status','reject-soft',
-                      "cols:[9,13,17,10,9,8,10,11,13]",
+                      "cols:[8,12,15,9,8,7,10,10,21]",
                       "'Date','Patient','Purpose','Amount','Currency','Evidence','Status','Added by','Actions'",
                       'background:#15786f!important','background:#177c70!important',
                       'data-partner-open-patient','directory-actions row-actions-grid',
@@ -399,3 +399,9 @@ console.log('MOCKUP RETEST ROUND2 FIX TESTS PASSED');
 assert.ok(html.includes('].forEach(id=>{const c=el(id);if(c)c.onchange='),'mockup task filter binding null-guarded');
 assert.ok(html.includes("if(el('taskSearch'))el('taskSearch').oninput="),'mockup task search binding null-guarded');
 console.log('MOCKUP FULLTEST FAKE-DATA FIX TESTS PASSED');
+
+// Visual audit fixes mirrored mockup (2027-01-02)
+assert.ok(html.includes('Visual audit fixes 2027-01-02'),'visual audit css mockup');
+assert.ok(html.includes('class="pagination-actions"'),'mockup pagination fixed');
+assert.ok(html.includes('class="row-actions-grid"><button class="btn small" data-open-patient'),'mockup patient row actions equal');
+console.log('MOCKUP VISUAL AUDIT FIX TESTS PASSED');

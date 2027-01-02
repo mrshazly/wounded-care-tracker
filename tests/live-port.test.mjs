@@ -111,3 +111,12 @@ console.log('LIVE RETEST ROUND2 FIX TESTS PASSED');
 assert(live.includes("].forEach(id=>{const c=el(id);if(c)c.onchange="),'task filter binding null-guarded');
 assert(live.includes("if(el('taskSearch'))el('taskSearch').oninput="),'task search binding null-guarded');
 console.log('LIVE FULLTEST FAKE-DATA FIX TESTS PASSED');
+
+// Visual audit fixes (2027-01-02)
+assert(live.includes('Visual audit fixes 2027-01-02'),'visual audit css live');
+assert(live.includes('.today-grid{grid-template-columns:repeat(auto-fit'),'today cards fill panel');
+assert(live.includes('class="pagination-actions"'),'pagination equal bars fixed');
+assert(live.includes('class="row-actions-grid"><button class="btn small" data-open-patient'),'patient row actions equal grid');
+assert(live.includes('.export-actions{display:grid!important;grid-template-columns:repeat(3'),'export buttons equal');
+assert(live.includes('input[type=checkbox]{accent-color:#15786f!important'),'checkbox exact light teal');
+console.log('VISUAL AUDIT FIX TESTS PASSED');
